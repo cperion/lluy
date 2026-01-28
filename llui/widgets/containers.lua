@@ -4,6 +4,7 @@ local id_sys = require("llui.id")
 local memory = require("llui.memory")
 local interact = require("llui.interact")
 local atoms = require("llui.widgets.atoms")
+local window_mgr = require("llui.behaviors.window_manager")
 
 local M = {}
 
@@ -47,21 +48,17 @@ function M.window(title, options, children_fn)
         return is_open, is_collapsed
     end
     
-    -- Track front window for z-index management
-    local front_window_key = "__front_window_id"
-    local front_window_id = memory.get_state(front_window_key, nil)
-    
-    -- Check if window body or title bar is hovered/clicked
-    local is_front = (front_window_id == id.id)
+    -- Use window manager behavior for z-index management
+    -- Check if this window should be brought to front
+    window_mgr.check_bring_to_front(id.id)
     
     -- Floating Logic with dynamic z-index
     local floating_props = nil
     if options.floating then
         local pos = memory.get_state(id.id .. "_pos", options.default_pos or { x = 100, y = 100 })
         
-        -- Calculate z-index: front window gets highest priority
-        local base_z = options.z_index or 50
-        local final_z = is_front and 1000 or base_z
+        -- Calculate z-index using window manager
+        local final_z = window_mgr.calculate_z_index(id.id, options.z_index)
         
         floating_props = {
             attachTo = llay.FloatingAttachToElement.ROOT,
@@ -175,8 +172,8 @@ function M.window(title, options, children_fn)
                 local window_hovered = llay._core.pointer_over(id.id) or llay._core.pointer_over(tb_id.id)
                 if window_hovered then
                     window_clicked = true
-                    -- Bring this window to front
-                    memory.set_state(front_window_key, id.id)
+                    -- Mark for bringing to front NEXT frame (avoids timing issues)
+                    window_mgr.mark_clicked(id.id)
                 end
             end
         end
@@ -205,8 +202,8 @@ function M.window(title, options, children_fn)
                  memory.set_state(drag_state_key, true)
                  -- Manually capture pointer for this window
                  interact.capture(tb_id.id)
-                 -- Also bring to front when starting drag
-                 memory.set_state(front_window_key, id.id)
+                 -- Mark for bringing to front NEXT frame
+                 window_mgr.mark_clicked(id.id)
              elseif not down and is_dragging then
                  -- Stop dragging when mouse released
                  is_dragging = false
