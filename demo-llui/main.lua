@@ -71,13 +71,26 @@ while not raylib.WindowShouldClose() do
         end)
 
         widgets.menu_button("Theme", function()
+            -- Variant Switcher
+            widgets.label("Variant", { style = "caption" })
             if widgets.radio_button("Dark", state.theme_mode == "dark") then
                 state.theme_mode = "dark"
-                theme.set_theme("dark")
+                theme.set_theme(state.theme_mode)
             end
             if widgets.radio_button("Light", state.theme_mode == "light") then
                 state.theme_mode = "light"
-                theme.set_theme("light")
+                theme.set_theme(state.theme_mode)
+            end
+            
+            widgets.separator()
+            
+            -- Theme Switcher
+            widgets.label("Style", { style = "caption" })
+            local themes_list = { "egui", "modern", "mono", "material", "terminal" }
+            for _, tname in ipairs(themes_list) do
+                if widgets.selectable(tname:sub(1,1):upper() .. tname:sub(2), theme.active_theme_name == tname) then
+                    theme.set_theme(tname, state.theme_mode)
+                end
             end
         end)
     end)

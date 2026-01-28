@@ -76,9 +76,18 @@ function M.register(name, theme_module)
     M.themes[name] = theme_module
 end
 
--- Load default theme
+-- Load default themes
 local egui_theme = require("llui.design.themes.egui")
+local modern_theme = require("llui.design.themes.modern")
+local mono_theme = require("llui.design.themes.mono")
+local material_theme = require("llui.design.themes.material")
+local terminal_theme = require("llui.design.themes.terminal")
+
 M.register("egui", egui_theme)
+M.register("modern", modern_theme)
+M.register("mono", mono_theme)
+M.register("material", material_theme)
+M.register("terminal", terminal_theme)
 
 -- Active state
 M.active_theme_name = "egui"
@@ -151,7 +160,8 @@ function M.interact(response, options)
         bg_stroke     = visuals.bg_stroke,
         fg_stroke     = visuals.fg_stroke,
         corner_radius = visuals.corner_radius,
-        expansion     = visuals.expansion
+        expansion     = visuals.expansion,
+        shadow        = visuals.shadow
     }
 
     if selected then
