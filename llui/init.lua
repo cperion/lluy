@@ -39,7 +39,14 @@ function M.begin_frame()
     local dt = raylib.GetFrameTime()
 
     llay.set_pointer_state(mp.x, mp.y, down)
-    llay.update_scroll_containers(true, 0, wheel * 20, dt)
+    
+    -- FIX 3: Pass captured element ID to scroll containers
+    -- This ensures scroll events only go to the captured element (or all if none captured)
+    local interact = require("llui.interact")
+    local captured_id = interact.get_capture()
+    local wheel_delta = wheel * 20
+    llay.update_scroll_containers(true, 0, wheel_delta, dt, captured_id)
+    
     llay.set_dimensions(raylib.GetScreenWidth(), raylib.GetScreenHeight())
 
     llay.begin_layout()
