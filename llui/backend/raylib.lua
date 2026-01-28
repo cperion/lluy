@@ -9,11 +9,11 @@ local temp_rect = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
 
 local _int_rect_cache = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
 
-local function to_int_rect(rect)
-    _int_rect_cache.x = tonumber(ffi.cast("int", rect.x + 0.5))
-    _int_rect_cache.y = tonumber(ffi.cast("int", rect.y + 0.5))
-    _int_rect_cache.width = math.max(0, tonumber(ffi.cast("int", rect.width + 0.5)))
-    _int_rect_cache.height = math.max(0, tonumber(ffi.cast("int", rect.height + 0.5)))
+local function to_rect(rect)
+    _int_rect_cache.x = rect.x
+    _int_rect_cache.y = rect.y
+    _int_rect_cache.width = math.max(0, rect.width)
+    _int_rect_cache.height = math.max(0, rect.height)
     return _int_rect_cache
 end
 
@@ -45,7 +45,7 @@ local function to_rl(c)
 end
 
 function M.rect(rect, color, radius)
-    local r = to_int_rect(rect)
+    local r = to_rect(rect)
     local col = to_rl(color)
 
     if radius and radius > 0 then
@@ -67,7 +67,7 @@ function M.rect(rect, color, radius)
 end
 
 function M.border(rect, width, color, radius)
-    local r = to_int_rect(rect)
+    local r = to_rect(rect)
     local col = to_rl(color)
     
     if radius and radius > 0 then
@@ -85,28 +85,20 @@ function M.border(rect, width, color, radius)
 end
 
 function M.circle(center, radius, color)
-    local cx = tonumber(ffi.cast("int", center.x + 0.5))
-    local cy = tonumber(ffi.cast("int", center.y + 0.5))
-    raylib.DrawCircle(cx, cy, radius, to_rl(color))
+    raylib.DrawCircle(center.x, center.y, radius, to_rl(color))
 end
 
 function M.circle_border(center, radius, thickness, color)
-    local cx = tonumber(ffi.cast("int", center.x + 0.5))
-    local cy = tonumber(ffi.cast("int", center.y + 0.5))
-    raylib.DrawCircleLines(cx, cy, radius, to_rl(color))
+    raylib.DrawCircleLines(center.x, center.y, radius, to_rl(color))
 end
 
 function M.line(start_pos, end_pos, thickness, color)
-    local sx = tonumber(ffi.cast("int", start_pos.x + 0.5))
-    local sy = tonumber(ffi.cast("int", start_pos.y + 0.5))
-    local ex = tonumber(ffi.cast("int", end_pos.x + 0.5))
-    local ey = tonumber(ffi.cast("int", end_pos.y + 0.5))
-    raylib.DrawLineEx({x=sx, y=sy}, {x=ex, y=ey}, thickness or 1, to_rl(color))
+    raylib.DrawLineEx(start_pos, end_pos, thickness or 1, to_rl(color))
 end
 
 function M.texture(tex, rect, tint)
     if tex then
-        local r = to_int_rect(rect)
+        local r = to_rect(rect)
         local col = to_rl(tint)
         local source = ffi.new("Rectangle", {x=0, y=0, width=tex.width, height=tex.height})
         raylib.DrawTexturePro(tex, source, r, {x=0,y=0}, 0, col)
@@ -172,7 +164,7 @@ function M.text(pos, text, size, color)
 end
 
 function M.scissor_start(rect)
-    local r = to_int_rect(rect)
+    local r = to_rect(rect)
     raylib.BeginScissorMode(r.x, r.y, r.width, r.height)
 end
 
