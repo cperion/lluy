@@ -173,20 +173,32 @@ function M.window(title, options, children_fn)
                  button_hovered = button_hovered or llay._core.pointer_over(llay.ID(id.id .. "_close").id)
              end
              
-             if down and hovered and not button_hovered and not is_dragging then
+             -- Start dragging: must be hovered, not over buttons, mouse down, not already dragging,
+             -- and nothing else has capture
+             if down and hovered and not button_hovered and not is_dragging and not interact.has_capture() then
                  is_dragging = true
                  memory.set_state(drag_state_key, true)
+                 -- Manually capture pointer for this window
+                 interact.capture(tb_id.id)
              elseif not down and is_dragging then
+                 -- Stop dragging when mouse released
                  is_dragging = false
                  memory.set_state(drag_state_key, false)
+                 -- Release capture
+                 interact.release()
              end
              
-             if is_dragging then
+             -- Continue dragging if we have capture
+             if is_dragging and interact.is_captured(tb_id.id) then
                  local delta = _G.raylib.GetMouseDelta()
                  local pos = memory.get_state(id.id .. "_pos", options.default_pos or { x = 100, y = 100 })
                  pos.x = pos.x + delta.x
                  pos.y = pos.y + delta.y
                  memory.set_state(id.id .. "_pos", pos)
+             elseif is_dragging and not interact.is_captured(tb_id.id) then
+                 -- Lost capture to another element
+                 is_dragging = false
+                 memory.set_state(drag_state_key, false)
              end
         end
         
