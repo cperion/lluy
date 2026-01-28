@@ -22,13 +22,16 @@ function M.button(text, options)
     local visuals = theme.interact(resp)
     local spacing = theme.spacing
 
+    -- Focus border color
+    local border_color = resp.focused and theme.selection.stroke.color or visuals.bg_stroke.color
+
     llay.Element({
         id = id,
         backgroundColor = visuals.bg_fill,
         cornerRadius = visuals.corner_radius,
         border = {
             width = visuals.bg_stroke.width,
-            color = visuals.bg_stroke.color
+            color = border_color
         },
         layout = {
             padding = {

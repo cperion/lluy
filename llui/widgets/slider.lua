@@ -37,9 +37,16 @@ function M.slider(value, min, max, width, options)
             local handle_radius = 8 + (visuals.expansion or 0)
             
             atoms.thumb({ x = handle_x, y = center_y }, handle_radius, painter)
+            
+            -- Focus ring around handle
+            if resp.focused then
+                painter.circle({ x = handle_x, y = center_y }, handle_radius + 3, {0,0,0,0})
+                painter.circle_border({ x = handle_x, y = center_y }, handle_radius + 3, 1, theme.selection.stroke.color)
+            end
         end)
     end)
 
+    -- Mouse interaction
     if resp.active then
         local mp = _G.raylib.GetMousePosition()
         local rect = resp.rect
@@ -49,6 +56,19 @@ function M.slider(value, min, max, width, options)
             if new_norm < 0 then new_norm = 0 end
             if new_norm > 1 then new_norm = 1 end
             return min + new_norm * (max - min)
+        end
+    end
+
+    -- Keyboard interaction (when focused)
+    if resp.focused then
+        local step = (max - min) / 100 -- 1% step
+        if options.step then
+            step = options.step
+        end
+        if _G.raylib.IsKeyPressed(_G.raylib.KEY_LEFT) or _G.raylib.IsKeyPressed(_G.raylib.KEY_DOWN) then
+            value = math.max(min, value - step)
+        elseif _G.raylib.IsKeyPressed(_G.raylib.KEY_RIGHT) or _G.raylib.IsKeyPressed(_G.raylib.KEY_UP) then
+            value = math.min(max, value + step)
         end
     end
 

@@ -14,6 +14,9 @@ function M.radio_button(label, checked, options)
     local spacing = theme.spacing
     local icon_size = spacing.icon_width or 14
 
+    -- Focus ring color
+    local focus_color = resp.focused and theme.selection.stroke.color or nil
+
     llay.Element({
         id = id,
         layout = {
@@ -28,6 +31,10 @@ function M.radio_button(label, checked, options)
             layout = { sizing = { width = icon_size, height = icon_size } }
         }, function(rect, painter)
             atoms.input_box(rect, painter, checked, true)
+            -- Focus ring
+            if resp.focused then
+                painter.border(rect, 1, theme.selection.stroke.color, rect.width / 2)
+            end
         end)
 
         llay.Text(label, {

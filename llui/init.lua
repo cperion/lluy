@@ -3,9 +3,13 @@ local renderer = require("llui.renderer")
 local backend = require("llui.backend.raylib")
 local id_sys = require("llui.id")
 local memory = require("llui.memory")
+local keyboard = require("llui.keyboard")
 local raylib = _G.raylib
 
 local M = {}
+
+-- Export keyboard module
+M.keyboard = keyboard
 
 function M.init(width, height, capacity, font_path)
     capacity = capacity or 1024 * 1024 * 4
@@ -27,6 +31,7 @@ end
 function M.begin_frame()
     id_sys.begin_frame()
     memory.begin_frame()
+    keyboard.update()
 
     local mp = raylib.GetMousePosition()
     local down = raylib.IsMouseButtonDown(0)

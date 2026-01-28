@@ -23,9 +23,19 @@ function M.toggle(label, checked, options)
         local knob_x = checked and (rect.x + rect.width - radius) or (rect.x + radius)
         
         painter.circle({ x = knob_x, y = center_y }, knob_radius, theme.visuals.colors.bg_fill.primary)
+        
+        -- Focus ring
+        if resp.focused then
+            painter.border(rect, 1, theme.selection.stroke.color, rect.height / 2)
+        end
     end)
 
-    if resp.clicked then checked = not checked end
+    -- Click or keyboard toggle
+    if resp.clicked then 
+        checked = not checked 
+    elseif resp.focused and (_G.raylib.IsKeyPressed(_G.raylib.KEY_ENTER) or _G.raylib.IsKeyPressed(_G.raylib.KEY_SPACE)) then
+        checked = not checked
+    end
     return checked
 end
 

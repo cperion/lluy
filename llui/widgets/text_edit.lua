@@ -2,7 +2,6 @@ local llay = require("init")
 local theme = require("llui.design.theme")
 local interact = require("llui.interact")
 local id_sys = require("llui.id")
-local memory = require("llui.memory")
 
 local M = {}
 
@@ -11,20 +10,15 @@ function M.text_edit(text, options)
     local id = id_sys.get("text_edit", nil, options.id)
     local hint = options.hint or ""
     
-    local is_focused = memory.get_state(id.id .. "_focus", false)
-    
     local resp = interact.response(id.id, options)
+    local is_focused = resp.focused
     
-    if resp.clicked then
-        is_focused = true
-        memory.set_state(id.id .. "_focus", true)
-    elseif _G.raylib.IsMouseButtonPressed(0) and not resp.hovered then
-        -- Clicked outside
-        is_focused = false
-        memory.set_state(id.id .. "_focus", false)
+    -- Handle blur on outside click
+    if _G.raylib.IsMouseButtonPressed(0) and not resp.hovered and is_focused then
+        interact.blur()
     end
     
-    -- Input Handling
+    -- Input Handling (only when focused)
     if is_focused then
         -- Handle Backspace
         if _G.raylib.IsKeyPressed(259) then -- KEY_BACKSPACE

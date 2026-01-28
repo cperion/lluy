@@ -19,6 +19,10 @@ function M.selectable(label, selected, options)
         id = id,
         backgroundColor = bg_color,
         cornerRadius = visuals.corner_radius,
+        border = resp.focused and {
+            width = 1,
+            color = theme.selection.stroke.color
+        } or nil,
         layout = {
             sizing = { width = "GROW", height = "FIT" },
             padding = { 6, 2, 6, 2 }
@@ -30,7 +34,10 @@ function M.selectable(label, selected, options)
         })
     end)
     
-    if resp.clicked then return true end
+    -- Selection on click or Enter/Space when focused
+    if resp.clicked or (resp.focused and (_G.raylib.IsKeyPressed(_G.raylib.KEY_ENTER) or _G.raylib.IsKeyPressed(_G.raylib.KEY_SPACE))) then
+        return true
+    end
     return selected
 end
 

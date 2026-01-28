@@ -14,9 +14,27 @@ M.States = {
 local _last_response = nil
 local _captured_id = nil
 local _capture_is_manual = false
+local _focused_id = nil
 
 function M.get_last_response()
     return _last_response
+end
+
+-- Focus management API
+function M.focus(id)
+    _focused_id = id
+end
+
+function M.blur()
+    _focused_id = nil
+end
+
+function M.is_focused(id)
+    return _focused_id == id
+end
+
+function M.get_focused()
+    return _focused_id
 end
 
 -- Manual capture API
@@ -83,12 +101,18 @@ function M.response(id, options)
 
     local data = llay._core.get_element_data(numeric_id)
     
+    -- Click to focus (only if element is focusable)
+    if clicked and options.focusable ~= false then
+        _focused_id = numeric_id
+    end
+
     local resp = {
         id = numeric_id,
         enabled = enabled,
         hovered = (enabled and hovered),
         active = active,
         clicked = clicked,
+        focused = (_focused_id == numeric_id),
         rect = data and data.boundingBox or {x=0,y=0,width=0,height=0}
     }
     
