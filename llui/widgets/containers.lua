@@ -166,16 +166,13 @@ function M.window(title, options, children_fn)
         end)
         
         -- Check if window is clicked (anywhere) to bring to front
-        local window_clicked = false
-        if options.floating then
-            -- Check if mouse is pressed over window body or title bar
-            if _G.raylib.IsMouseButtonPressed(0) then
-                local window_hovered = llay._core.pointer_over(id.id) or llay._core.pointer_over(tb_id.id)
-                if window_hovered then
-                    window_clicked = true
-                    -- Mark for bringing to front NEXT frame (avoids timing issues)
-                    window_mgr.mark_clicked(id.id)
-                end
+        -- CRITICAL: Only mark as clicked if this is the TOPMOST floating window
+        -- This prevents multiple overlapping windows all thinking they're front
+        if options.floating and _G.raylib.IsMouseButtonPressed(0) then
+            local topmost_window = window_mgr.get_topmost_window_at_mouse()
+            if topmost_window == id.id then
+                -- This window is the topmost - mark it for bringing to front
+                window_mgr.mark_clicked(id.id)
             end
         end
         
