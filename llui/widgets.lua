@@ -1,14 +1,15 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local interact = require("llui.interact")
+local id_sys = require("llui.id")
 
 local M = {}
 
 function M.button(text, options)
     options = options or {}
-    local id = options.id or text
+    local id = id_sys.get("btn", text, options.id)
 
-    local resp = interact.response(id, options)
+    local resp = interact.response(id.id, options)
     local visuals = theme.interact(resp)
 
     llay.Element({
@@ -28,7 +29,11 @@ function M.button(text, options)
             }
         }
     }, function()
-        llay.Text(text, {
+        local display_text = text
+        local sep = string.find(text, "##", 1, true)
+        if sep then display_text = string.sub(text, 1, sep - 1) end
+
+        llay.Text(display_text, {
             color = visuals.fg_stroke.color,
             fontSize = theme.Typography.Button.size
         })
@@ -39,9 +44,9 @@ end
 
 function M.checkbox(label, checked, options)
     options = options or {}
-    local id = options.id or ("chk_" .. label)
+    local id = id_sys.get("chk", label, options.id)
 
-    local resp = interact.response(id, options)
+    local resp = interact.response(id.id, options)
     local visuals = theme.interact(resp, checked)
 
     llay.Element({
@@ -81,21 +86,16 @@ end
 
 function M.slider(value, min, max, width, options)
     options = options or {}
-    local id = options.id
-    if not id then
-        id = "slider_" .. tostring(min) .. "_" .. tostring(max)
-    end
+    local id = id_sys.get("slider", nil, options.id)
 
-    local resp = interact.response(id, options)
+    local resp = interact.response(id.id, options)
     local visuals = theme.interact(resp)
     local s = theme.Spacing
 
-    if value < min then value = min end
-    if value > max then value = max end
-
-    local normalized = (value - min) / (max - min)
-
     width = width or s.slider_width
+
+    local render_val = math.max(min, math.min(max, value))
+    local normalized = (render_val - min) / (max - min)
 
     llay.Element({
         id = id,
@@ -105,19 +105,18 @@ function M.slider(value, min, max, width, options)
         }
     }, function()
         llay.Custom({
-            id = llay.ID_LOCAL("paint"),
+            id = llay.ID_LOCAL("track"),
             layout = { sizing = { width = "GROW", height = "GROW" } }
         }, function(rect, painter)
             local center_y = rect.y + rect.height / 2
-
             local rail_height = 4
-            local rail_rect = {
+            
+            painter.rect({
                 x = rect.x,
                 y = center_y - rail_height / 2,
                 width = rect.width,
                 height = rail_height
-            }
-            painter.rect(rail_rect, theme.active_theme.widgets.inactive.bg_fill, 2)
+            }, theme.active_theme.widgets.inactive.bg_fill, 2)
 
             local handle_radius = (rect.height * 0.6) / 2
             if visuals.expansion > 0 then
@@ -125,7 +124,6 @@ function M.slider(value, min, max, width, options)
             end
 
             local handle_x = rect.x + (rect.width * normalized)
-
             painter.circle(
                 { x = handle_x, y = center_y },
                 handle_radius,
@@ -136,13 +134,16 @@ function M.slider(value, min, max, width, options)
 
     if resp.active then
         local mp = _G.raylib.GetMousePosition()
-        local data = llay.get_element_data(id)
-        if data and data.boundingBox then
+        local data = llay.get_element_data(id.id)
+        
+        if data and data.found then
             local rect = data.boundingBox
             local local_x = mp.x - rect.x
             local new_norm = local_x / rect.width
+            
             if new_norm < 0 then new_norm = 0 end
             if new_norm > 1 then new_norm = 1 end
+            
             return min + new_norm * (max - min)
         end
     end
@@ -150,10 +151,27 @@ function M.slider(value, min, max, width, options)
     return value
 end
 
-function M.toggle(id, checked, options)
+function M.panel(options, children_fn)
     options = options or {}
+    local p = theme.active_theme
+    
+    llay.Element({
+        id = id_sys.get("panel", nil, options.id),
+        backgroundColor = p.panel_fill,
+        layout = {
+            sizing = options.width and { width = options.width } or { width = "GROW", height = "GROW" },
+            padding = {10, 10, 10, 10},
+            childGap = 10,
+            layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM
+        }
+    }, children_fn)
+end
 
-    local resp = interact.response(id, options)
+function M.toggle(label, checked, options)
+    options = options or {}
+    local id = id_sys.get("toggle", label, options.id)
+
+    local resp = interact.response(id.id, options)
     local visuals = theme.interact(resp)
 
     llay.Custom({

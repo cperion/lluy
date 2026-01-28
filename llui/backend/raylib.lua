@@ -3,8 +3,24 @@ local ffi = require("ffi")
 
 local M = {}
 
+local font = nil
 local temp_color = ffi.new("Color", { r = 0, g = 0, b = 0, a = 0 })
 local temp_rect = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
+
+function M.set_font(font_path, base_size)
+    if font_path and raylib.FileExists(font_path) then
+        local size = base_size or 32
+        font = raylib.LoadFontEx(font_path, size, nil, 0)
+        if font and font.texture.id > 0 then
+            raylib.SetTextureFilter(font.texture, raylib.TEXTURE_FILTER_BILINEAR)
+        end
+    end
+    return font
+end
+
+function M.get_font()
+    return font
+end
 
 local function to_rl(c)
     if not c then
@@ -46,7 +62,11 @@ function M.circle(center, radius, color)
 end
 
 function M.text(pos, text, size, color)
-    raylib.DrawText(text, pos.x, pos.y, size, to_rl(color))
+    if font and font.texture.id > 0 then
+        raylib.DrawTextEx(font, text, {x=pos.x, y=pos.y}, size, 0, to_rl(color))
+    else
+        raylib.DrawText(text, pos.x, pos.y, size, to_rl(color))
+    end
 end
 
 function M.scissor_start(rect)

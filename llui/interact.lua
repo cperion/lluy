@@ -14,7 +14,7 @@ function M.response(id, options)
     options = options or {}
     local enabled = (options.enabled ~= false)
 
-    local hovered = llay.pointer_over(id)
+    local hovered = llay._core.pointer_over(tonumber(id))
     local down = raylib.IsMouseButtonDown(0)
     local released = raylib.IsMouseButtonReleased(0)
 
@@ -29,13 +29,14 @@ function M.response(id, options)
         end
     end
 
+    local data = llay._core.get_element_data(id)
     return {
         id = id,
         enabled = enabled,
         hovered = (enabled and hovered and not down),
         active = active,
         clicked = clicked,
-        rect = llay.get_element_data(id).boundingBox
+        rect = data and data.boundingBox or {x=0,y=0,width=0,height=0}
     }
 end
 

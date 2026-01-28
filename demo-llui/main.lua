@@ -11,7 +11,7 @@ local llay = require("init")
 raylib.InitWindow(900, 600, "Llui - The Cute Lua UI")
 raylib.SetTargetFPS(60)
 
-llui.init(900, 600, 1024 * 1024 * 16)
+llui.init(900, 600, 1024 * 1024 * 16, "fonts/Inter-Variable.ttf")
 
 local state = {
     toggle1 = false,

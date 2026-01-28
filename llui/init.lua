@@ -1,19 +1,31 @@
 local llay = require("init")
 local renderer = require("llui.renderer")
+local backend = require("llui.backend.raylib")
+local id_sys = require("llui.id")
 local raylib = _G.raylib
 
 local M = {}
 
-function M.init(width, height, capacity)
+function M.init(width, height, capacity, font_path)
     capacity = capacity or 1024 * 1024 * 4
     llay.init(capacity, {width=width, height=height})
 
+    local font = backend.set_font(font_path, 32)
+    local base_size = font and 32 or 20
+
     llay.set_measure_text_function(function(text, config)
-        return { width = #text * 10, height = 20 }
+        local size = config and config.fontSize or base_size
+        if font and font.texture.id > 0 then
+            local m = raylib.MeasureTextEx(font, text, size, 0)
+            return { width = m.x, height = m.y }
+        end
+        return { width = #text * (size * 0.6), height = size }
     end)
 end
 
 function M.begin_frame()
+    id_sys.begin_frame()
+
     local mp = raylib.GetMousePosition()
     local down = raylib.IsMouseButtonDown(0)
     local wheel = raylib.GetMouseWheelMove()
