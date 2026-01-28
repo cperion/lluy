@@ -1,9 +1,6 @@
 [submodule "deps/egui"]
 	path = deps/egui
 	url = https://github.com/emilk/egui
-[submodule "deps/l"]
-	path = deps/l
-	url = git@github.com:cperion/llay.luagit.git
 [submodule "deps/llay"]
 	path = deps/llay
 	url = git@github.com:cperion/llay.luagit.git

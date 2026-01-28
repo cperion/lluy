@@ -12,7 +12,7 @@ DEMO_LOVE2D_DIR = $(LLAY_DIR)/demo-love2d
 # Main Targets
 # =============================================================================
 
-.PHONY: all help deps llay llay-test llay-demo-raylib llay-demo-love2d clean
+.PHONY: all help deps llay llay-test llay-demo-raylib llay-demo-love2d llui-demo-raylib clean
 
 all: deps llay-test
 
@@ -27,6 +27,7 @@ help:
 	@echo "  llay-test         - Run llay test suite"
 	@echo "  llay-demo-raylib  - Build and run Raylib workspace demo"
 	@echo "  llay-demo-love2d  - Build and run Love2D demo"
+	@echo "  llui-demo-raylib  - Build and run Llui Raylib demo"
 	@echo "  clean             - Clean all build artifacts"
 	@echo "  clean-llay        - Clean llay build artifacts"
 	@echo ""
@@ -87,6 +88,16 @@ llay-demo-love2d:
 		echo "Error: Love2D not found. Install with: sudo apt install love"; \
 		exit 1; \
 	fi
+
+# =============================================================================
+# Llui (UI Framework)
+# =============================================================================
+
+DEMO_LLUI_DIR = demo-llui
+
+llui-demo-raylib: $(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s
+	@echo "Running Llui Raylib demo..."
+	@cd $(DEMO_LLUI_DIR) && ../$(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s main.lua
 
 # =============================================================================
 # Cleanup
