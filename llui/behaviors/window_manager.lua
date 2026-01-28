@@ -36,14 +36,16 @@ end
 
 -- Calculate z-index for a window
 -- base_z: the window's base z-index from options
--- front_boost: how much to boost front window (default 1000)
-function M.calculate_z_index(window_id, base_z, front_boost)
+-- front_penalty: how much to reduce front window z-index (default 1000)
+-- NOTE: In llay, LOWER z-index renders LAST (on top), so front window gets LOWER z-index
+function M.calculate_z_index(window_id, base_z, front_penalty)
     base_z = base_z or 50
-    front_boost = front_boost or 1000
+    front_penalty = front_penalty or 1000
     
     local is_front = M.is_front_window(window_id)
     if is_front then
-        return front_boost + base_z
+        -- Front window gets LOWER z-index to render LAST (on top)
+        return math.max(0, base_z - front_penalty)
     else
         return base_z
     end
