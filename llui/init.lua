@@ -32,28 +32,38 @@ function M.begin_frame()
     id_sys.begin_frame()
     memory.begin_frame()
     keyboard.update()
-
-    local mp = raylib.GetMousePosition()
-    local down = raylib.IsMouseButtonDown(0)
-    local wheel = raylib.GetMouseWheelMove()
-    local dt = raylib.GetFrameTime()
-
-    llay.set_pointer_state(mp.x, mp.y, down)
     
-    -- FIX 3: Pass captured element ID to scroll containers
-    -- This ensures scroll events only go to the captured element (or all if none captured)
-    local interact = require("llui.interact")
-    local captured_id = interact.get_capture()
-    local wheel_delta = wheel * 20
-    llay.update_scroll_containers(true, 0, wheel_delta, dt, captured_id)
+    -- Input processing moved to end_frame to use current frame's geometry
+    -- This fixes the 1-frame desync where clicks hit previous frame's positions
     
     llay.set_dimensions(raylib.GetScreenWidth(), raylib.GetScreenHeight())
-
     llay.begin_layout()
 end
 
 function M.end_frame()
     local cmds = llay.end_layout()
+    
+    -- MOVED HERE: Process input using freshly calculated layout
+    -- This ensures hit-testing uses current frame's positions and Z-order
+    local mp = raylib.GetMousePosition()
+    local down = raylib.IsMouseButtonDown(0)
+    local wheel = raylib.GetMouseWheelMove()
+    local dt = raylib.GetFrameTime()
+
+    -- Update hit testing with current geometry
+    llay.set_pointer_state(mp.x, mp.y, down)
+    
+    -- Update scroll with capture awareness
+    local interact = require("llui.interact")
+    local captured_id = interact.get_capture() or 0
+    local wheel_delta = interact.has_capture() and 0 or (wheel * 20)
+    llay.update_scroll_containers(true, 0, wheel_delta, dt, captured_id)
+    
+    -- Safety: if mouse released, ensure capture is cleared for next frame
+    if not down then
+        interact.release()
+    end
+    
     renderer.render(cmds)
 end
 

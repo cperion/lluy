@@ -166,68 +166,77 @@ function M.window(title, options, children_fn)
         end)
         
         -- Check if window is clicked (anywhere) to bring to front
-        local window_clicked = false
+        -- Use interact.response to check hover state from previous frame's hit-test
         if options.floating then
-            -- Check if mouse is pressed over window body or title bar
-            if _G.raylib.IsMouseButtonPressed(0) then
-                local window_hovered = llay._core.pointer_over(id.id) or llay._core.pointer_over(tb_id.id)
-                if window_hovered then
-                    window_clicked = true
-                    -- Mark for bringing to front NEXT frame (avoids timing issues)
-                    window_mgr.mark_clicked(id.id)
-                end
+            local window_resp = interact.response(id.id, { enabled = true })
+            local tb_resp = interact.response(tb_id.id, { enabled = true })
+            
+            -- If window or title bar is clicked, bring to front
+            if (window_resp.clicked or tb_resp.clicked) then
+                -- Mark for bringing to front NEXT frame (avoids timing issues)
+                window_mgr.mark_clicked(id.id)
             end
         end
         
-        -- Drag handling
+        -- Drag handling  
+        -- FIX: Only check hover/drag if nothing else has capture, or we already have it
+        -- This prevents stealing input when a modal or other element is active
         if options.floating then
-             local hovered = llay._core.pointer_over(tb_id.id)
+             local can_interact = not interact.has_capture() or interact.is_captured(tb_id.id)
              local down = _G.raylib.IsMouseButtonDown(0)
              
              local drag_state_key = id.id .. "_dragging"
              local is_dragging = memory.get_state(drag_state_key, false)
              
-             -- Check if any control buttons are hovered
-             local button_hovered = false
-             if options.collapsible ~= false then
-                 button_hovered = button_hovered or llay._core.pointer_over(llay.ID(id.id .. "_collapse").id)
-             end
-             if options.closable ~= false then
-                 button_hovered = button_hovered or llay._core.pointer_over(llay.ID(id.id .. "_close").id)
+             if can_interact then
+                 -- Check hover using interact.response which works with the new frame timing
+                 local tb_resp = interact.response(tb_id.id, { enabled = true })
+                 local hovered = tb_resp.hovered
+                 
+                 -- Check if any control buttons are hovered
+                 local button_hovered = false
+                 if options.collapsible ~= false then
+                     local collapse_resp = interact.response(llay.ID(id.id .. "_collapse").id, { enabled = true })
+                     button_hovered = button_hovered or collapse_resp.hovered
+                 end
+                 if options.closable ~= false then
+                     local close_resp = interact.response(llay.ID(id.id .. "_close").id, { enabled = true })
+                     button_hovered = button_hovered or close_resp.hovered
+                 end
+                 
+                 -- Start dragging: must be hovered, not over buttons, mouse down, not already dragging
+                 if down and hovered and not button_hovered and not is_dragging then
+                     is_dragging = true
+                     memory.set_state(drag_state_key, true)
+                     -- Manually capture pointer for this window
+                     interact.capture(tb_id.id)
+                     -- Mark for bringing to front NEXT frame
+                     window_mgr.mark_clicked(id.id)
+                 end
              end
              
-             -- Start dragging: must be hovered, not over buttons, mouse down, not already dragging,
-             -- and nothing else has capture
-             if down and hovered and not button_hovered and not is_dragging and not interact.has_capture() then
-                 is_dragging = true
-                 memory.set_state(drag_state_key, true)
-                 -- Manually capture pointer for this window
-                 interact.capture(tb_id.id)
-                 -- Mark for bringing to front NEXT frame
-                 window_mgr.mark_clicked(id.id)
-             elseif not down and is_dragging then
-                 -- Stop dragging when mouse released
+             -- Stop dragging when mouse released (always check this)
+             if not down and is_dragging then
                  is_dragging = false
                  memory.set_state(drag_state_key, false)
-                 -- Release capture
-                 interact.release()
+                 -- Release capture if we have it
+                 if interact.is_captured(tb_id.id) then
+                     interact.release()
+                 end
              end
              
-              -- FIX 5: Continue dragging if we have capture
-              -- Ensure capture is held during drag to block background interactions
-              if is_dragging then
-                  if interact.is_captured(tb_id.id) then
-                      local delta = _G.raylib.GetMouseDelta()
-                      local pos = memory.get_state(id.id .. "_pos", options.default_pos or { x = 100, y = 100 })
-                      pos.x = pos.x + delta.x
-                      pos.y = pos.y + delta.y
-                      memory.set_state(id.id .. "_pos", pos)
-                  else
-                      -- Lost capture to another element
-                      is_dragging = false
-                      memory.set_state(drag_state_key, false)
-                  end
-              end
+             -- Continue dragging if we have capture
+             if is_dragging and interact.is_captured(tb_id.id) then
+                 local delta = _G.raylib.GetMouseDelta()
+                 local pos = memory.get_state(id.id .. "_pos", options.default_pos or { x = 100, y = 100 })
+                 pos.x = pos.x + delta.x
+                 pos.y = pos.y + delta.y
+                 memory.set_state(id.id .. "_pos", pos)
+             elseif is_dragging and not interact.is_captured(tb_id.id) then
+                 -- Lost capture to another element
+                 is_dragging = false
+                 memory.set_state(drag_state_key, false)
+             end
         end
         
         -- Body (only show if not collapsed)
@@ -252,15 +261,6 @@ function M.scroll_area(options, children_fn)
     local id = id_sys.get("scroll_area", nil, options.id)
     local width = options.width or "GROW"
     local height = options.height or "GROW"
-    
-    -- FIX 4: Capture scroll area on interaction to block background scrolling
-    local resp = interact.response(id.id, options)
-    if resp.active and not interact.has_capture() then
-        interact.capture(id.id)
-    end
-    if not _G.raylib.IsMouseButtonDown(0) and interact.is_captured(id.id) then
-        interact.release()
-    end
     
     llay.Element({
         id = id,
