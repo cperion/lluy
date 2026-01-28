@@ -1,12 +1,12 @@
 local ffi = require("ffi")
 local llay = require("init")
 local backend = require("llui.backend.raylib")
+local round = require("llui.round")
 
 local M = {}
 
 local scissor_stack = {}
 local function extract_color(c) return {c.r, c.g, c.b, c.a} end
-local function iround(x) return math.floor(x + 0.5) end
 
 function M.render(commands)
     local raylib = _G.raylib
@@ -20,7 +20,8 @@ function M.render(commands)
         local cmd = commands.internalArray[i]
         local b = cmd.boundingBox
 
-        local rx, ry, rw, rh = iround(b.x), iround(b.y), iround(b.width), iround(b.height)
+        local rrect = round.iround(b.x, b.y, b.width, b.height)
+        local rx, ry, rw, rh = rrect.x, rrect.y, rrect.width, rrect.height
 
         if cmd.commandType == llay._core.Llay_RenderCommandType.RECTANGLE then
             local rd = cmd.renderData.rectangle

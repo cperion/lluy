@@ -7,6 +7,16 @@ local font = nil
 local temp_color = ffi.new("Color", { r = 0, g = 0, b = 0, a = 0 })
 local temp_rect = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
 
+local _int_rect_cache = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
+
+local function to_int_rect(rect)
+    _int_rect_cache.x = tonumber(ffi.cast("int", rect.x + 0.5))
+    _int_rect_cache.y = tonumber(ffi.cast("int", rect.y + 0.5))
+    _int_rect_cache.width = math.max(0, tonumber(ffi.cast("int", rect.width + 0.5)))
+    _int_rect_cache.height = math.max(0, tonumber(ffi.cast("int", rect.height + 0.5)))
+    return _int_rect_cache
+end
+
 function M.set_font(font_path, base_size)
     if font_path and raylib.FileExists(font_path) then
         local size = base_size or 32
@@ -35,42 +45,43 @@ local function to_rl(c)
 end
 
 function M.rect(rect, color, radius)
-    temp_rect.x = rect.x
-    temp_rect.y = rect.y
-    temp_rect.width = rect.width
-    temp_rect.height = rect.height
+    local r = to_int_rect(rect)
     local col = to_rl(color)
 
     if radius and radius > 0 then
-        local roundness = radius / math.min(rect.width, rect.height)
-        raylib.DrawRectangleRounded(temp_rect, roundness, 8, col)
+        local roundness = radius / math.min(r.width, r.height)
+        raylib.DrawRectangleRounded(r, roundness, 8, col)
     else
-        raylib.DrawRectangleRec(temp_rect, col)
+        raylib.DrawRectangleRec(r, col)
     end
 end
 
 function M.border(rect, width, color)
-    temp_rect.x = rect.x
-    temp_rect.y = rect.y
-    temp_rect.width = rect.width
-    temp_rect.height = rect.height
-    raylib.DrawRectangleLinesEx(temp_rect, width, to_rl(color))
+    local r = to_int_rect(rect)
+    raylib.DrawRectangleLinesEx(r, width, to_rl(color))
 end
 
 function M.circle(center, radius, color)
-    raylib.DrawCircle(center.x, center.y, radius, to_rl(color))
+    local cx = tonumber(ffi.cast("int", center.x + 0.5))
+    local cy = tonumber(ffi.cast("int", center.y + 0.5))
+    raylib.DrawCircle(cx, cy, radius, to_rl(color))
 end
 
 function M.text(pos, text, size, color)
+    local px = tonumber(ffi.cast("int", pos.x + 0.5))
+    local py = tonumber(ffi.cast("int", pos.y + 0.5))
+    local col = to_rl(color)
+
     if font and font.texture.id > 0 then
-        raylib.DrawTextEx(font, text, {x=pos.x, y=pos.y}, size, 0, to_rl(color))
+        raylib.DrawTextEx(font, text, {x=px, y=py}, size, 0, col)
     else
-        raylib.DrawText(text, pos.x, pos.y, size, to_rl(color))
+        raylib.DrawText(text, px, py, size, col)
     end
 end
 
 function M.scissor_start(rect)
-    raylib.BeginScissorMode(rect.x, rect.y, rect.width, rect.height)
+    local r = to_int_rect(rect)
+    raylib.BeginScissorMode(r.x, r.y, r.width, r.height)
 end
 
 function M.scissor_end()

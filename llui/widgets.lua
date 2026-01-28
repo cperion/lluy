@@ -111,15 +111,11 @@ function M.slider(value, min, max, width, options)
         }, function(rect, painter)
             local center_y = rect.y + rect.height / 2
             local rail_height = 4
-            
-            local render_x = math.floor(rect.x + 0.5)
-            local render_center_y = math.floor(center_y + 0.5)
-            local render_rail_y = math.floor(center_y - rail_height / 2 + 0.5)
-            local render_handle_x = math.floor(rect.x + (rect.width * normalized) + 0.5)
+            local handle_x = rect.x + (rect.width * normalized)
             
             painter.rect({
-                x = render_x,
-                y = render_rail_y,
+                x = rect.x,
+                y = center_y - rail_height / 2,
                 width = rect.width,
                 height = rail_height
             }, theme.active_theme.widgets.inactive.bg_fill, 2)
@@ -130,7 +126,7 @@ function M.slider(value, min, max, width, options)
             end
 
             painter.circle(
-                { x = render_handle_x, y = render_center_y },
+                { x = handle_x, y = center_y },
                 handle_radius,
                 visuals.fg_stroke.color
             )
@@ -148,19 +144,7 @@ function M.slider(value, min, max, width, options)
             if new_norm < 0 then new_norm = 0 end
             if new_norm > 1 then new_norm = 1 end
 
-             local rawValue = min + new_norm * (max - min)
-             local isIntegerRange = (math.abs(max - math.floor(max)) < EPSILON) and (math.abs(min - math.floor(min)) < EPSILON)
-             if isIntegerRange then
-                 return math.floor(rawValue + 0.5 + EPSILON)
-             end
-             
-             local pixel_pos = rect.x + new_norm * rect.width
-             local rounded_pixel = math.floor(pixel_pos + 0.5)
-             local pixel_norm = (rounded_pixel - rect.x) / rect.width
-             if pixel_norm < 0 then pixel_norm = 0 end
-             if pixel_norm > 1 then pixel_norm = 1 end
-             local consistent_value = min + pixel_norm * (max - min)
-             return consistent_value
+            return min + new_norm * (max - min)
         end
      end
 
