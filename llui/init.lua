@@ -32,25 +32,12 @@ function M.begin_frame()
     id_sys.begin_frame()
     memory.begin_frame()
     keyboard.update()
-    
-    -- Input processing moved to end_frame to use current frame's geometry
-    -- This fixes the 1-frame desync where clicks hit previous frame's positions
-    
-    llay.set_dimensions(raylib.GetScreenWidth(), raylib.GetScreenHeight())
-    llay.begin_layout()
-end
 
-function M.end_frame()
-    local cmds = llay.end_layout()
-    
-    -- MOVED HERE: Process input using freshly calculated layout
-    -- This ensures hit-testing uses current frame's positions and Z-order
     local mp = raylib.GetMousePosition()
     local down = raylib.IsMouseButtonDown(0)
     local wheel = raylib.GetMouseWheelMove()
     local dt = raylib.GetFrameTime()
 
-    -- Update hit testing with current geometry
     llay.set_pointer_state(mp.x, mp.y, down)
     
     -- Update scroll with capture awareness
@@ -64,6 +51,13 @@ function M.end_frame()
         interact.release()
     end
     
+    llay.set_dimensions(raylib.GetScreenWidth(), raylib.GetScreenHeight())
+
+    llay.begin_layout()
+end
+
+function M.end_frame()
+    local cmds = llay.end_layout()
     renderer.render(cmds)
 end
 
