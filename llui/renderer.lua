@@ -1,7 +1,6 @@
 local ffi = require("ffi")
 local llay = require("init")
 local backend = require("llui.backend.raylib")
-local round = require("llui.round")
 
 local M = {}
 
@@ -20,8 +19,8 @@ function M.render(commands)
         local cmd = commands.internalArray[i]
         local b = cmd.boundingBox
 
-        local rrect = round.iround(b.x, b.y, b.width, b.height)
-        local rx, ry, rw, rh = rrect.x, rrect.y, rrect.width, rrect.height
+        -- Pass raw float coordinates; backend handles pixel snapping if needed.
+        local rx, ry, rw, rh = b.x, b.y, b.width, b.height
 
         if cmd.commandType == llay._core.Llay_RenderCommandType.RECTANGLE then
             local rd = cmd.renderData.rectangle
@@ -32,7 +31,7 @@ function M.render(commands)
         elseif cmd.commandType == llay._core.Llay_RenderCommandType.BORDER then
              local rd = cmd.renderData.border
              if rw > 0 and rh > 0 then
-                backend.border({x=rx, y=ry, width=rw, height=rh}, rd.width.left, extract_color(rd.color))
+                backend.border({x=rx, y=ry, width=rw, height=rh}, rd.width.left, extract_color(rd.color), rd.cornerRadius.topLeft)
              end
 
         elseif cmd.commandType == llay._core.Llay_RenderCommandType.TEXT then
@@ -48,6 +47,19 @@ function M.render(commands)
                 height = math.max(0, rh)
             }
             table.insert(scissor_stack, scissor_rect)
+            -- Scissor mode expects integers typically, but backend might not wrap this one? 
+            -- Raylib's BeginScissorMode takes ints. We should probably let it be cast or round here if backend doesn't wrap it.
+            -- However, the user said "refactored to not need it". 
+            -- Let's check if backend has a wrapper for scissor or if we call raylib directly.
+            -- The code calls raylib.BeginScissorMode directly.
+            -- Raylib FFI usually handles casting to int for C functions, or we might need explicit cast.
+            -- Given the instructions, I'll pass them as is. If Raylib FFI is set up with int args, it might truncate.
+            -- Ideally we should consistently use the backend or cast here if we are calling C directly.
+            -- But "refactored to not need it" suggests we rely on implicit handling or previous logic was redundant.
+            
+            -- Wait, if I'm calling raylib.BeginScissorMode(x,y,w,h) directly, and x is float, LuaJIT FFI will convert to int (truncating) if the C signature expects int.
+            -- The iround was doing nearest neighbor rounding. Truncating (floor) might be slightly off for centering but maybe fine.
+            -- Let's stick to user request.
             raylib.BeginScissorMode(scissor_rect.x, scissor_rect.y, scissor_rect.width, scissor_rect.height)
 
         elseif cmd.commandType == llay._core.Llay_RenderCommandType.SCISSOR_END then

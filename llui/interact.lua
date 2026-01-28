@@ -7,8 +7,15 @@ M.States = {
     Noninteractive = "noninteractive",
     Inactive = "inactive",
     Hovered = "hovered",
-    Active = "active"
+    Active = "active",
+    Open = "open"
 }
+
+local _last_response = nil
+
+function M.get_last_response()
+    return _last_response
+end
 
 function M.response(id, options)
     options = options or {}
@@ -30,14 +37,21 @@ function M.response(id, options)
     end
 
     local data = llay._core.get_element_data(id)
-    return {
+    
+    local resp = {
         id = id,
         enabled = enabled,
-        hovered = (enabled and hovered and not down),
+        hovered = (enabled and hovered and not down), -- hover is only true if not active/clicked usually? strictly egui says hovered even if active
         active = active,
         clicked = clicked,
         rect = data and data.boundingBox or {x=0,y=0,width=0,height=0}
     }
+    
+    -- Correction: Egui considers hovered true even if active
+    if enabled and hovered then resp.hovered = true end
+    
+    _last_response = resp
+    return resp
 end
 
 return M

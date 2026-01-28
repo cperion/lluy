@@ -49,16 +49,39 @@ function M.rect(rect, color, radius)
     local col = to_rl(color)
 
     if radius and radius > 0 then
-        local roundness = radius / math.min(r.width, r.height)
-        raylib.DrawRectangleRounded(r, roundness, 8, col)
+        -- Raylib roundness is 0.0-1.0, where 1.0 is a perfect semi-circle (radius = min_side / 2)
+        -- We need to convert pixel radius to this relative value.
+        -- formula: radius_px = roundness * (min_side / 2)
+        -- therefore: roundness = (radius_px * 2) / min_side
+        local min_side = math.min(r.width, r.height)
+        if min_side > 0 then
+            local roundness = (radius * 2) / min_side
+            if roundness > 1.0 then roundness = 1.0 end
+            raylib.DrawRectangleRounded(r, roundness, 8, col)
+        else
+             raylib.DrawRectangleRec(r, col)
+        end
     else
         raylib.DrawRectangleRec(r, col)
     end
 end
 
-function M.border(rect, width, color)
+function M.border(rect, width, color, radius)
     local r = to_int_rect(rect)
-    raylib.DrawRectangleLinesEx(r, width, to_rl(color))
+    local col = to_rl(color)
+    
+    if radius and radius > 0 then
+        local min_side = math.min(r.width, r.height)
+        if min_side > 0 then
+            local roundness = (radius * 2) / min_side
+            if roundness > 1.0 then roundness = 1.0 end
+            raylib.DrawRectangleRoundedLines(r, roundness, 8, width, col)
+        else
+            raylib.DrawRectangleLinesEx(r, width, col)
+        end
+    else
+        raylib.DrawRectangleLinesEx(r, width, col)
+    end
 end
 
 function M.circle(center, radius, color)
@@ -67,12 +90,81 @@ function M.circle(center, radius, color)
     raylib.DrawCircle(cx, cy, radius, to_rl(color))
 end
 
+function M.circle_border(center, radius, thickness, color)
+    local cx = tonumber(ffi.cast("int", center.x + 0.5))
+    local cy = tonumber(ffi.cast("int", center.y + 0.5))
+    raylib.DrawCircleLines(cx, cy, radius, to_rl(color))
+end
+
+function M.line(start_pos, end_pos, thickness, color)
+    local sx = tonumber(ffi.cast("int", start_pos.x + 0.5))
+    local sy = tonumber(ffi.cast("int", start_pos.y + 0.5))
+    local ex = tonumber(ffi.cast("int", end_pos.x + 0.5))
+    local ey = tonumber(ffi.cast("int", end_pos.y + 0.5))
+    raylib.DrawLineEx({x=sx, y=sy}, {x=ex, y=ey}, thickness or 1, to_rl(color))
+end
+
+function M.texture(tex, rect, tint)
+    if tex then
+        local r = to_int_rect(rect)
+        local col = to_rl(tint)
+        local source = ffi.new("Rectangle", {x=0, y=0, width=tex.width, height=tex.height})
+        raylib.DrawTexturePro(tex, source, r, {x=0,y=0}, 0, col)
+    end
+end
+
+local function get_vertical_centering_offset(text)
+    if not font or font.texture.id == 0 or not text or #text == 0 then return 0 end
+    
+    -- We need to inspect the glyphs to find the visual bounding box
+    local min_y = 10000
+    local max_y = -10000
+    local found = false
+    
+    for i = 1, #text do
+        local b = string.byte(text, i)
+        -- Support basic ASCII range for centering calculation
+        -- (Complex scripts might need full UTF-8 decoding)
+        if b > 32 then 
+            local idx = raylib.GetGlyphIndex(font, b)
+            if idx >= 0 then
+                local g = font.glyphs[idx]
+                local r = font.recs[idx]
+                
+                local top = g.offsetY
+                local bottom = top + r.height
+                
+                if top < min_y then min_y = top end
+                if bottom > max_y then max_y = bottom end
+                found = true
+            end
+        end
+    end
+    
+    if not found then return 0 end
+    
+    -- Calculate how much to shift to align the visual center with the line height center
+    -- Expected line height is baseSize (which layout used)
+    local visual_center = min_y + (max_y - min_y) / 2
+    local line_center = font.baseSize / 2
+    
+    -- Positive offset pushes text down
+    return line_center - visual_center
+end
+
 function M.text(pos, text, size, color)
     local px = tonumber(ffi.cast("int", pos.x + 0.5))
     local py = tonumber(ffi.cast("int", pos.y + 0.5))
     local col = to_rl(color)
 
     if font and font.texture.id > 0 then
+        -- Calculate precise centering offset based on actual glyphs
+        local scale = size / font.baseSize
+        local offset = get_vertical_centering_offset(text) * scale
+        
+        -- Apply offset (rounded)
+        py = py + tonumber(ffi.cast("int", offset + 0.5))
+        
         raylib.DrawTextEx(font, text, {x=px, y=py}, size, 0, col)
     else
         raylib.DrawText(text, px, py, size, col)

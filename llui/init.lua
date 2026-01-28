@@ -2,6 +2,7 @@ local llay = require("init")
 local renderer = require("llui.renderer")
 local backend = require("llui.backend.raylib")
 local id_sys = require("llui.id")
+local memory = require("llui.memory")
 local raylib = _G.raylib
 
 local M = {}
@@ -25,6 +26,7 @@ end
 
 function M.begin_frame()
     id_sys.begin_frame()
+    memory.begin_frame()
 
     local mp = raylib.GetMousePosition()
     local down = raylib.IsMouseButtonDown(0)

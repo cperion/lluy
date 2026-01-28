@@ -1,115 +1,142 @@
 local palette = require("llui.design.palette")
 local p = palette.Primitives
 
-local function rgba(r, g, b, a)
+local M = {}
+
+-- 1. UTILS (Exported for use by other modules)
+M.utils = {}
+
+function M.utils.rgba(r, g, b, a)
     return { r, g, b, a or 255 }
 end
 
-local M = {}
-
-M.Spacing = {
-    item_spacing    = 8,
-    window_margin   = 10,
-    button_padding  = { 10, 6, 10, 6 },
-    indent          = 18,
-    interact_size   = { x = 40, y = 20 },
-    slider_width    = 160,
-    scroll_bar      = 12,
-    icon_width      = 16,
-}
-
-M.Typography = {
-    Small     = { size = 10, spacing = 0 },
-    Body      = { size = 13, spacing = 0 },
-    Button    = { size = 13, spacing = 0 },
-    Heading   = { size = 18, spacing = 0 },
-    Monospace = { size = 12, spacing = 0 },
-}
-
-local function Stroke(width, color)
+function M.utils.Stroke(width, color)
     return { width = width, color = color }
 end
 
-local function WidgetVisuals(args)
-    return {
-        bg_fill       = args.bg_fill or p.Transparent,
-        weak_bg_fill  = args.weak_bg_fill or p.Transparent,
-        bg_stroke     = args.bg_stroke or Stroke(0, p.Transparent),
-        fg_stroke     = args.fg_stroke or Stroke(1, p.Cloud),
-        corner_radius = args.corner_radius or 4,
-        expansion     = args.expansion or 0,
-    }
-end
-
-M.Dark = {
-    dark_mode = true,
-
-    window_fill      = p.Charcoal,
-    panel_fill       = p.Charcoal,
-    faint_bg_color   = rgba(255, 255, 255, 5),
-    extreme_bg_color = p.Carbon,
-
-    window_stroke    = Stroke(1, p.Slate),
-    window_shadow    = { size = 12, color = rgba(0, 0, 0, 120) },
-
-    selection = {
-        bg_fill = p.Blue,
-        stroke  = Stroke(1, p.FaintBlue)
+-- 2. GENERIC TOKENS (Shared across themes for now)
+M.spacing = {
+    interact_size = {
+        minimum     = { x = 40, y = 18 },
+        recommended = { x = 40, y = 24 },
+        accessible  = { x = 48, y = 48 },
     },
-
-    widgets = {
-        noninteractive = WidgetVisuals({
-            bg_fill       = p.Charcoal,
-            weak_bg_fill  = p.Charcoal,
-            bg_stroke     = Stroke(1, p.Slate),
-            fg_stroke     = Stroke(1, p.Steel),
-            corner_radius = 4
-        }),
-
-        inactive = WidgetVisuals({
-            bg_fill       = p.Slate,
-            weak_bg_fill  = p.Transparent,
-            bg_stroke     = Stroke(1, p.Slate),
-            fg_stroke     = Stroke(1, p.Silver),
-            corner_radius = 4
-        }),
-
-        hovered = WidgetVisuals({
-            bg_fill       = p.LightSlate,
-            weak_bg_fill  = p.Slate,
-            bg_stroke     = Stroke(1, p.Steel),
-            fg_stroke     = Stroke(1, p.White),
-            corner_radius = 4,
-            expansion     = 1
-        }),
-
-        active = WidgetVisuals({
-            bg_fill       = p.Graphite,
-            weak_bg_fill  = p.Graphite,
-            bg_stroke     = Stroke(1, p.White),
-            fg_stroke     = Stroke(1, p.White),
-            corner_radius = 4,
-            expansion     = 1
-        }),
-
-        open = WidgetVisuals({
-            bg_fill       = p.Slate,
-            weak_bg_fill  = p.Slate,
-            bg_stroke     = Stroke(1, p.Steel),
-            fg_stroke     = Stroke(1, p.White),
-            corner_radius = 4
-        })
-    }
+    button_padding = {
+        small  = { horizontal = 4, vertical = 1 },
+        medium = { horizontal = 6, vertical = 2 },
+        large  = { horizontal = 12, vertical = 6 },
+    },
+    item_spacing = {
+        none    = 0,
+        tiny    = 2,
+        small   = 4,
+        medium  = 8,
+        large   = 12,
+        xlarge  = 16,
+        xxlarge = 24,
+    },
+    scroll = {
+        bar_width     = { thin = 6, medium = 10, thick = 12 },
+        bar_margin    = 4,
+        touch_margin  = 30,
+        content_inset = 0,
+    },
+    icon_width = 14,
+    icon_spacing = 4,
+    slider_width = 100,
+    slider_rail_height = 8,
+    combo_width = 100,
+    text_edit_width = 280,
+    window_margin = 6,
+    menu_margin = 6,
+    indent = 18,
+    item = 8, 
 }
 
-M.active_theme = M.Dark
+M.text_styles = {
+    heading_1 = { size = 30, weight = "BOLD" },
+    heading_2 = { size = 24, weight = "BOLD" },
+    heading_3 = { size = 18, weight = "BOLD" },
+    body      = { size = 13, weight = "NORMAL" },
+    caption   = { size = 12, weight = "NORMAL" },
+    button    = { size = 13, weight = "NORMAL" },
+    monospace = { size = 13, weight = "NORMAL" },
+    -- Legacy
+    Small     = { size = 9, spacing = 0 },
+    Body      = { size = 13, spacing = 0 },
+    Button    = { size = 13, spacing = 0 },
+    Heading   = { size = 18, spacing = 0 },
+    Monospace = { size = 13, spacing = 0 },
+}
 
-function M.interact(response, selected)
-    local w = M.active_theme.widgets
+-- 3. THEME REGISTRY
+M.themes = {}
+
+function M.register(name, theme_module)
+    M.themes[name] = theme_module
+end
+
+-- Load default theme
+local egui_theme = require("llui.design.themes.egui")
+M.register("egui", egui_theme)
+
+-- Active state
+M.active_theme_name = "egui"
+M.active_variant = "dark"
+M.active = egui_theme.dark
+
+-- 4. PROXIES (Dynamic access to active theme)
+M.visuals = setmetatable({}, {
+    __index = function(_, k) return M.active.visuals[k] end
+})
+
+M.widgets = setmetatable({}, {
+    __index = function(_, k) return M.active.widgets[k] end
+})
+
+M.selection = setmetatable({}, {
+    __index = function(_, k) return M.active.selection[k] end
+})
+
+-- 5. API
+function M.set_theme(name, variant)
+    -- Handle overload: set_theme("light") -> set_theme(current, "light")
+    if (name == "light" or name == "dark") and variant == nil then
+        variant = name
+        name = M.active_theme_name
+    end
+
+    variant = variant or "dark"
+    local t = M.themes[name]
+    
+    if t then
+        M.active_theme_name = name
+        M.active_variant = variant
+        M.active = t[variant] or t.dark
+    else
+        print("Warning: Theme '" .. tostring(name) .. "' not found.")
+    end
+end
+
+-- 6. INTERACTION LOGIC
+function M.interact(response, options)
+    local w = M.widgets -- uses proxy, so it's always active theme
     local visuals
+    
+    local selected = false
+    local open = false
+    
+    if type(options) == "table" then
+        selected = options.selected
+        open = options.open
+    elseif type(options) == "boolean" then
+        selected = options
+    end
 
     if not response.enabled then
         visuals = w.noninteractive
+    elseif open then
+        visuals = w.open
     elseif response.active then
         visuals = w.active
     elseif response.hovered then
@@ -128,18 +155,13 @@ function M.interact(response, selected)
     }
 
     if selected then
-        local sel = M.active_theme.selection
-        final_visuals.bg_fill = sel.bg_fill
-        final_visuals.weak_bg_fill = sel.bg_fill
-        final_visuals.bg_stroke = sel.stroke
-        final_visuals.fg_stroke = Stroke(final_visuals.fg_stroke.width, p.White)
+        final_visuals.bg_fill = M.selection.bg_fill
+        final_visuals.weak_bg_fill = M.selection.bg_fill
+        final_visuals.bg_stroke = M.utils.Stroke(0, p.Transparent)
+        final_visuals.fg_stroke = M.selection.stroke
     end
 
     return final_visuals
-end
-
-function M.set_theme(theme_table)
-    M.active_theme = theme_table
 end
 
 return M
