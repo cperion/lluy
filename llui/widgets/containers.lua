@@ -47,15 +47,26 @@ function M.window(title, options, children_fn)
         return is_open, is_collapsed
     end
     
-    -- Floating Logic
+    -- Track front window for z-index management
+    local front_window_key = "__front_window_id"
+    local front_window_id = memory.get_state(front_window_key, nil)
+    
+    -- Check if window body or title bar is hovered/clicked
+    local is_front = (front_window_id == id.id)
+    
+    -- Floating Logic with dynamic z-index
     local floating_props = nil
     if options.floating then
         local pos = memory.get_state(id.id .. "_pos", options.default_pos or { x = 100, y = 100 })
         
+        -- Calculate z-index: front window gets highest priority
+        local base_z = options.z_index or 50
+        local final_z = is_front and 1000 or base_z
+        
         floating_props = {
             attachTo = llay.FloatingAttachToElement.ROOT,
             offset = pos,
-            zIndex = options.z_index or 50
+            zIndex = final_z
         }
     end
 
@@ -156,6 +167,20 @@ function M.window(title, options, children_fn)
             end
         end)
         
+        -- Check if window is clicked (anywhere) to bring to front
+        local window_clicked = false
+        if options.floating then
+            -- Check if mouse is pressed over window body or title bar
+            if _G.raylib.IsMouseButtonPressed(0) then
+                local window_hovered = llay._core.pointer_over(id.id) or llay._core.pointer_over(tb_id.id)
+                if window_hovered then
+                    window_clicked = true
+                    -- Bring this window to front
+                    memory.set_state(front_window_key, id.id)
+                end
+            end
+        end
+        
         -- Drag handling
         if options.floating then
              local hovered = llay._core.pointer_over(tb_id.id)
@@ -180,6 +205,8 @@ function M.window(title, options, children_fn)
                  memory.set_state(drag_state_key, true)
                  -- Manually capture pointer for this window
                  interact.capture(tb_id.id)
+                 -- Also bring to front when starting drag
+                 memory.set_state(front_window_key, id.id)
              elseif not down and is_dragging then
                  -- Stop dragging when mouse released
                  is_dragging = false
