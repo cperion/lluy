@@ -150,12 +150,10 @@ function M.text(pos, text, size, color)
     local col = to_rl(color)
 
     if font and font.texture.id > 0 then
-        -- Calculate precise centering offset based on actual glyphs
-        local scale = size / font.baseSize
-        local offset = get_vertical_centering_offset(text) * scale
-        
-        -- Apply offset
-        py = py + offset
+        -- DISABLED: Text centering offset removed for testing alignment
+        -- local scale = size / font.baseSize
+        -- local offset = get_vertical_centering_offset(text) * scale
+        -- py = py + offset
         
         raylib.DrawTextEx(font, text, {x=px, y=py}, size, 0, col)
     else

@@ -12,7 +12,7 @@ DEMO_LOVE2D_DIR = $(LLAY_DIR)/demo-love2d
 # Main Targets
 # =============================================================================
 
-.PHONY: all help deps llay llay-test llay-demo-raylib llay-demo-love2d llui-demo-raylib clean
+.PHONY: all help deps llay llay-test llay-demo-raylib llay-demo-love2d llui-demo-raylib screenshots clean
 
 all: deps llay-test
 
@@ -21,19 +21,22 @@ help:
 	@echo "================="
 	@echo ""
 	@echo "Targets:"
-	@echo "  all               - Build all dependencies and tests (default)"
-	@echo "  deps              - Initialize and update git submodules"
-	@echo "  llay              - Build llay reference library and golden files"
-	@echo "  llay-test         - Run llay test suite"
-	@echo "  llay-demo-raylib  - Build and run Raylib workspace demo"
-	@echo "  llay-demo-love2d  - Build and run Love2D demo"
-	@echo "  llui-demo-raylib  - Build and run Llui Raylib demo"
-	@echo "  clean             - Clean all build artifacts"
-	@echo "  clean-llay        - Clean llay build artifacts"
+	@echo "  all                - Build all dependencies and tests (default)"
+	@echo "  deps               - Initialize and update git submodules"
+	@echo "  llay               - Build llay reference library and golden files"
+	@echo "  llay-test          - Run llay test suite"
+	@echo "  llay-demo-raylib   - Build and run Raylib workspace demo"
+	@echo "  llay-demo-love2d   - Build and run Love2D demo"
+	@echo "  llui-demo-raylib   - Build and run Llui Raylib demo"
+	@echo "  screenshots        - Generate widget state screenshots"
+	@echo "  screenshots-demo   - Run screenshot demo"
+	@echo "  clean              - Clean all build artifacts"
+	@echo "  clean-llay         - Clean llay build artifacts"
 	@echo ""
 	@echo "Examples:"
-	@echo "  make              # Build everything and run tests"
-	@echo "  make llay-demo-raylib  # Run the workspace demo"
+	@echo "  make               # Build everything and run tests"
+	@echo "  make llay-demo-raylib   # Run the workspace demo"
+	@echo "  make screenshots   # Generate all widget screenshots"
 	@echo ""
 
 # =============================================================================
@@ -116,6 +119,23 @@ clean:
 
 clean-llay:
 	@cd $(LLAY_DIR) && $(MAKE) clean
+
+# =============================================================================
+# Screenshot Generation
+# =============================================================================
+
+screenshots: $(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s
+	@echo "Generating widget state screenshots..."
+	@./$(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s tools/capture_widget_states.lua
+	@echo "Screenshots saved to: screenshots/widget_states/"
+
+screenshots-demo: $(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s
+	@echo "Running screenshot demo..."
+	@./$(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s tools/screenshot_demo.lua
+
+screenshots-clean:
+	@echo "Cleaning screenshots..."
+	@rm -rf screenshots/
 
 # =============================================================================
 # Aliases

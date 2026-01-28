@@ -31,7 +31,16 @@ function M.render(commands)
         elseif cmd.commandType == llay._core.Llay_RenderCommandType.BORDER then
              local rd = cmd.renderData.border
              if rw > 0 and rh > 0 then
-                backend.border({x=rx, y=ry, width=rw, height=rh}, rd.width.left, extract_color(rd.color), rd.cornerRadius.topLeft)
+                -- Inset the border by half its width to align with the fill rect
+                -- This prevents the 1px gap caused by border being drawn centered on the edge
+                local bw = rd.width.left
+                local inset = bw * 0.5
+                backend.border(
+                    {x=rx + inset, y=ry + inset, width=rw - bw, height=rh - bw}, 
+                    bw, 
+                    extract_color(rd.color), 
+                    rd.cornerRadius.topLeft
+                )
              end
 
         elseif cmd.commandType == llay._core.Llay_RenderCommandType.TEXT then

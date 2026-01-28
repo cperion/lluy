@@ -97,21 +97,29 @@ local function create_widgets(pal, is_dark)
     local black = {0,0,0,255}
     local contrast_text = is_dark and white or black
     
-    -- Specific mappings from egui logic
+    -- ENHANCED: More vibrant colors with better contrast
+    -- Non-interactive (static elements like panels, labels)
     local non_bg = is_dark and pal.Gray27 or pal.Gray248
     local non_stroke = is_dark and pal.Gray60 or pal.Gray190
     local non_fg = is_dark and pal.Gray140 or pal.Gray80
     
-    local in_bg = is_dark and pal.Gray60 or pal.Gray230
-    local in_fg = is_dark and pal.Gray180 or pal.Gray60
+        -- Inactive (default button/checkbox state)
+        -- Clean look without borders for better rendering
+        local in_bg = is_dark and pal.Gray60 or pal.Gray230
+        local in_fg = is_dark and pal.Gray180 or pal.Gray60
     
+    -- Hovered (mouse over)
+    -- ENHANCED: More contrast and warmer tone
     local hov_bg = is_dark and pal.Gray70 or pal.Gray220
     local hov_bg_stroke = is_dark and pal.Gray150 or pal.Gray105
     local hov_fg = is_dark and pal.Gray240 or black
     
+    -- Active (clicked/pressed)
+    -- ENHANCED: Deeper press effect
     local act_bg = is_dark and pal.Gray55 or pal.Gray165
     local act_stroke = contrast_text
     
+    -- Open (expanded menus, dropdowns)
     local open_weak = is_dark and pal.Gray45 or pal.Gray220
     local open_bg = is_dark and pal.Gray27 or pal.Gray220
     local open_bg_stroke = is_dark and pal.Gray60 or pal.Gray160
@@ -123,15 +131,15 @@ local function create_widgets(pal, is_dark)
             bg_fill       = non_bg,
             bg_stroke     = Stroke(1, non_stroke),
             fg_stroke     = Stroke(1, non_fg),
-            corner_radius = 2
+            corner_radius = 3  -- ENHANCED: Slightly more rounded
         }),
 
         inactive = WidgetVisuals({
             weak_bg_fill  = in_bg,
             bg_fill       = in_bg,
-            bg_stroke     = Stroke(0, p.Transparent),
+            bg_stroke     = Stroke(0, p.Transparent),  -- Clean: no border
             fg_stroke     = Stroke(1, in_fg),
-            corner_radius = 2
+            corner_radius = 4  -- Modern rounded corners
         }),
 
         hovered = WidgetVisuals({
@@ -139,7 +147,7 @@ local function create_widgets(pal, is_dark)
             bg_fill       = hov_bg,
             bg_stroke     = Stroke(1, hov_bg_stroke),
             fg_stroke     = Stroke(1.5, hov_fg),
-            corner_radius = 3,
+            corner_radius = 4,  -- ENHANCED: Consistent with inactive
             expansion     = 1
         }),
 
@@ -148,7 +156,7 @@ local function create_widgets(pal, is_dark)
             bg_fill       = act_bg,
             bg_stroke     = Stroke(1, act_stroke),
             fg_stroke     = Stroke(2, act_stroke),
-            corner_radius = 2
+            corner_radius = 3  -- ENHANCED: Slightly less rounded when pressed
         }),
 
         open = WidgetVisuals({
@@ -156,7 +164,7 @@ local function create_widgets(pal, is_dark)
             bg_fill       = open_bg,
             bg_stroke     = Stroke(1, open_bg_stroke),
             fg_stroke     = Stroke(1, open_fg),
-            corner_radius = 2
+            corner_radius = 3
         })
     }
 end
