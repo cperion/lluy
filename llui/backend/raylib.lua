@@ -153,8 +153,8 @@ local function get_vertical_centering_offset(text)
 end
 
 function M.text(pos, text, size, color)
-    local px = tonumber(ffi.cast("int", pos.x + 0.5))
-    local py = tonumber(ffi.cast("int", pos.y + 0.5))
+    local px = pos.x
+    local py = pos.y
     local col = to_rl(color)
 
     if font and font.texture.id > 0 then
@@ -162,8 +162,8 @@ function M.text(pos, text, size, color)
         local scale = size / font.baseSize
         local offset = get_vertical_centering_offset(text) * scale
         
-        -- Apply offset (rounded)
-        py = py + tonumber(ffi.cast("int", offset + 0.5))
+        -- Apply offset
+        py = py + offset
         
         raylib.DrawTextEx(font, text, {x=px, y=py}, size, 0, col)
     else
