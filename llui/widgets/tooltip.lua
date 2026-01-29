@@ -26,13 +26,13 @@ function M.tooltip(text, options)
     local target_id = to_element_id(options.for_id or options.target or kernel.get_last_item())
     if not target_id then return end
 
-    if not kernel.has_signal(target_id, "hover") then
+    if not kernel.is_hot(target_id) then
         return
     end
 
     -- Get element data to check if it has a tooltip
-    local data = llay._core.get_element_data(target_id)
-    if not data or not data.found then return end
+    local rect = llay.get_rect(target_id)
+    if not rect.found then return end
 
     -- Use kernel for mouse position (backend-agnostic)
     local mp = kernel.pointer_pos()

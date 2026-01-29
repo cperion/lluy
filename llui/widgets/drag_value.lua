@@ -1,10 +1,8 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
-local fsm = require("llui.fsm")
 local memory = require("llui.memory")
 local kernel = require("llui.kernel")
-local continuous_drag = require("llui.behaviors.continuous_drag")
 
 local M = {}
 
@@ -14,18 +12,16 @@ function M.drag_value(value, speed, min, max, options)
     local id_num = id_sys.to_number(id)
     speed = speed or 1.0
 
-    -- Get or create drag FSM
-    local fsm_key = id_num .. "_drag_fsm"
-    local drag_fsm = memory.get_state(fsm_key)
-    if not drag_fsm then
-        drag_fsm = fsm.create(continuous_drag)
-        memory.set_state(fsm_key, drag_fsm)
-    end
+    -- Use kernel drag primitive
+    local drag = kernel.drag(id_num)
+    local hovered = kernel.is_hot(id_num)
 
     -- Determine visual state
     local visual_state = "inactive"
-    if drag_fsm.state == "dragging" then
+    if drag.dragging then
         visual_state = "active"
+    elseif hovered then
+        visual_state = "hovered"
     end
 
     local visuals = theme.visuals_for_state(visual_state)
@@ -33,7 +29,7 @@ function M.drag_value(value, speed, min, max, options)
 
     -- Focus border color
     local border_color = focused and theme.selection.stroke.color or
-                         ((drag_fsm.state == "dragging") and theme.visuals.colors.midnight or theme.visuals.colors.fg_stroke.border)
+                         (drag.dragging and theme.visuals.colors.midnight or theme.visuals.colors.fg_stroke.border)
 
     llay.Element({
         id = id,
@@ -55,21 +51,9 @@ function M.drag_value(value, speed, min, max, options)
         })
     end)
 
-    -- NOW pump signals to FSM (after element exists)
-    local signals = kernel.get_signals(id_num)
-    for sig, _ in pairs(signals) do
-        fsm.step(drag_fsm, sig, { id = id_num })
-    end
-
-    -- Handle hover state
-    if signals.hover and drag_fsm.state ~= "dragging" then
-        visual_state = "hovered"
-        visuals = theme.visuals_for_state(visual_state)
-    end
-
     -- Handle drag to update value
-    if drag_fsm.state == "dragging" then
-        local delta = drag_fsm.data.delta or kernel.pointer_delta()
+    if drag.dragging then
+        local delta = drag.delta
         value = value + (delta.x * speed * 0.1)
         if min and max then
             value = math.max(min, math.min(max, value))

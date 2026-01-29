@@ -2,11 +2,7 @@ local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
 local memory = require("llui.memory")
-local atoms = require("llui.widgets.atoms")
-local fsm = require("llui.fsm")
 local kernel = require("llui.kernel")
-local window_manager = require("llui.behaviors.window_manager")
-local pointer_intent = require("llui.behaviors.pointer_intent")
 local scrollbar = require("llui.widgets.scrollbar")
 
 local M = {}
@@ -28,28 +24,17 @@ function M.panel(options, children_fn)
     }, children_fn)
 end
 
--- Helper for window control buttons
+-- Helper for window control buttons (using new kernel primitives)
 local function window_button(id_suffix, parent_id, label, memory_key, state_var)
     local btn_id = llay.ID(parent_id .. id_suffix)
 
-    -- Get or create FSM
-    local fsm_key = btn_id.id .. "_fsm"
-    local inst = memory.get_state(fsm_key)
-    if not inst then
-        inst = fsm.create(pointer_intent)
-        memory.set_state(fsm_key, inst)
-    end
-
-    -- Feed kernel signals to FSM
-    local signals = kernel.get_signals(btn_id.id)
-    for sig, _ in pairs(signals) do
-        fsm.step(inst, sig, { id = btn_id.id })
-    end
+    -- Use kernel button primitive
+    local btn = kernel.button(btn_id.id)
 
     -- Determine visual state
     local visual_state = "inactive"
-    if inst.state == "hot" then visual_state = "hovered"
-    elseif inst.state == "active" then visual_state = "active" end
+    if btn.hovered then visual_state = "hovered"
+    elseif btn.held then visual_state = "active" end
 
     local visuals = theme.visuals_for_state(visual_state)
 
@@ -69,13 +54,7 @@ local function window_button(id_suffix, parent_id, label, memory_key, state_var)
         })
     end)
 
-    -- Check for click
-    local clicked = inst.data.clicked == true
-    if clicked then
-        inst.data.clicked = false
-        return true
-    end
-    return false
+    return btn.clicked
 end
 
 function M.window(title, options, children_fn)
@@ -102,31 +81,61 @@ function M.window(title, options, children_fn)
         return is_open, is_collapsed
     end
 
-    -- Get or create window FSM instance
-    local fsm_key = key_base .. "_window_fsm"
-    local win_fsm = memory.get_state(fsm_key)
-    if not win_fsm then
-        win_fsm = fsm.create(window_manager)
-        win_fsm.data.z_index = options.z_index or 50
-        memory.set_state(fsm_key, win_fsm)
-    end
-
-    -- Externalized state so demos can drive/reset it easily via memory keys
+    -- Window state (using memory instead of FSM)
     local pos_key = key_base .. "_pos"
     local size_key = key_base .. "_size"
-    win_fsm.data.pos = memory.get_state(pos_key, win_fsm.data.pos or options.default_pos or { x = 100, y = 100 })
-    win_fsm.data.size = memory.get_state(size_key, win_fsm.data.size or options.size or { width = 300, height = 200 })
+    local z_index_key = key_base .. "_z_index"
+    local is_moving_key = key_base .. "_is_moving"
+    local drag_start_pos_key = key_base .. "_drag_start_pos"
+    local drag_start_mouse_key = key_base .. "_drag_start_mouse"
 
-    -- Floating Logic with z-index based on capture state
+    local pos = memory.get_state(pos_key, options.default_pos or { x = 100, y = 100 })
+    local size = memory.get_state(size_key, options.size or { width = 300, height = 200 })
+    local z_index = memory.get_state(z_index_key, options.z_index or 50)
+    local is_moving = memory.get_state(is_moving_key, false)
+
+    -- Title bar ID for interaction
+    local tb_id = llay.ID(key_base .. "_titlebar")
+    local tb_id_num = tb_id.id
+
+    -- Use kernel drag primitive for window movement
+    local tb_drag = kernel.drag(tb_id_num)
+
+    -- Start moving on titlebar press
+    if tb_drag.pressed then
+        memory.set_state(is_moving_key, true)
+        memory.set_state(drag_start_pos_key, { x = pos.x, y = pos.y })
+        memory.set_state(drag_start_mouse_key, { x = kernel.pointer_pos().x, y = kernel.pointer_pos().y })
+        is_moving = true
+        -- Bring to front on click
+        z_index = (options.z_index or 50) + 100
+        memory.set_state(z_index_key, z_index)
+    end
+
+    -- Update position while moving
+    if is_moving then
+        local drag_start = memory.get_state(drag_start_pos_key, pos)
+        local mouse_start = memory.get_state(drag_start_mouse_key, kernel.pointer_pos())
+        local curr_mouse = kernel.pointer_pos()
+        pos = {
+            x = drag_start.x + (curr_mouse.x - mouse_start.x),
+            y = drag_start.y + (curr_mouse.y - mouse_start.y)
+        }
+        memory.set_state(pos_key, pos)
+
+        -- Stop moving on release
+        if tb_drag.released then
+            memory.set_state(is_moving_key, false)
+        end
+    end
+
+    -- Floating Logic
     local floating_props = nil
     if options.floating then
-        local pos = win_fsm.data.pos
-        local final_z = win_fsm.data.z_index or options.z_index or 50
-
         floating_props = {
             attachTo = llay.FloatingAttachToElement.ROOT,
             offset = pos,
-            zIndex = final_z,
+            zIndex = z_index,
             pointerCaptureMode = llay.PointerCapture.CAPTURE
         }
     end
@@ -141,35 +150,12 @@ function M.window(title, options, children_fn)
             color = theme.visuals.colors.fg_stroke.border
         },
         layout = {
-            sizing = win_fsm.data.size or { width = 300, height = "FIT" },
+            sizing = size or { width = 300, height = "FIT" },
             layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
             childGap = 0
         },
         floating = floating_props
     }, function()
-        -- Title Bar
-        local tb_id = llay.ID(key_base .. "_titlebar")
-
-        -- Check titlebar signals for FSM
-        local tb_signals = kernel.get_signals(tb_id.id)
-
-        -- Convert titlebar press to window-specific signal
-        if tb_signals.press and kernel.hot_id == tb_id.id then
-            fsm.step(win_fsm, "title_press", { id = id.id })
-        end
-
-        -- Feed drag signals to FSM when in moving state
-        if win_fsm.state == "moving" or win_fsm.state == "resizing" then
-            local signals = kernel.get_signals(id.id)
-            for sig, _ in pairs(signals) do
-                if sig == "drag" then
-                    fsm.step(win_fsm, "drag", { id = id.id })
-                elseif sig == "release_inside" or sig == "release_outside" then
-                    fsm.step(win_fsm, "release", { id = id.id })
-                end
-            end
-        end
-
         llay.Element({
             id = tb_id,
             backgroundColor = theme.visuals.colors.bg_fill.header,

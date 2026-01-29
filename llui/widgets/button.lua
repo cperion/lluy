@@ -1,7 +1,6 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local Component = require("llui.component")
-local pointer_intent = require("llui.behaviors.pointer_intent")
 
 -- Helper to clean label
 local function split_label(text)
@@ -9,8 +8,8 @@ local function split_label(text)
     return sep and string.sub(text, 1, sep - 1) or text
 end
 
--- Define the Button Component
-local Button = Component.create("btn", pointer_intent)
+-- Define the Button Component (using new primitives, no FSM)
+local Button = Component.create("btn")
 
 function Button.render_impl(ctx)
     local spacing = ctx.spacing

@@ -10,18 +10,23 @@ M.hot_id = nil
 M.active_id = nil
 M.focus_id = nil
 M.last_item_id = nil
-M.signals = {} -- Map of ID -> {signal_name = true}
 
 -- Current input state (abstracted from backend)
 local _pointer_pos = { x = 0, y = 0 }
 local _pointer_delta = { x = 0, y = 0 }
 local _prev_down = false
+local _curr_down = false
 local _keys_pressed = {}
 local _keys_down = {}
 local _chars_pressed = {}
 
--- Track all hovered IDs from previous frame for proper leave signal generation
+-- Track hovered state per ID
+local _hovered_ids = {}
 local _prev_hovered_ids = {}
+
+-- Track pressed/released state per ID
+local _pressed_ids = {}
+local _released_ids = {}
 
 -- Key code constants (backend-agnostic)
 M.Key = {
@@ -41,96 +46,71 @@ M.Key = {
     SPACE = 32,
 }
 
--- Signal generation helpers
-local function add_sig(id, sig)
-    if not id then return end
-    M.signals[id] = M.signals[id] or {}
-    M.signals[id][sig] = true
-end
-
 function M.update(pointer_pos, pointer_delta, is_down, keys_pressed, keys_down, chars_pressed)
-    M.signals = {}
     M.last_item_id = nil
 
     -- Store current input state
     _pointer_pos = pointer_pos or { x = 0, y = 0 }
     _pointer_delta = pointer_delta or { x = 0, y = 0 }
+    _curr_down = is_down or false
     _keys_pressed = keys_pressed or {}
     _keys_down = keys_down or {}
     _chars_pressed = chars_pressed or {}
 
     -- Determine Hovered (Hot)
     local hit_id = llay.hit_test(_pointer_pos.x, _pointer_pos.y)
-    local prev_hot = M.hot_id
     M.hot_id = hit_id
 
-    -- Generate Pointer Signals
-    local pressed = is_down and not _prev_down
-    local released = not is_down and _prev_down
-
-    -- Calculate drag delta
-    local dx = _pointer_delta.x
-    local dy = _pointer_delta.y
-    local dragging = is_down and (dx ~= 0 or dy ~= 0)
+    -- Generate pressed/released events
+    local pressed_this_frame = _curr_down and not _prev_down
+    local released_this_frame = not _curr_down and _prev_down
 
     -- Get all hovered element IDs (includes parents of hit element)
     local all_hovered = llay.get_all_hovered_ids()
-
-    -- Route signals to ALL hovered IDs (not just the topmost)
-    -- This ensures parent widgets receive signals when children are clicked
+    _hovered_ids = {}
     for _, hid in ipairs(all_hovered) do
-        add_sig(hid, "hover")
-        if pressed then add_sig(hid, "press") end
+        _hovered_ids[hid] = true
     end
 
-    -- Send leave signals to all IDs that were hovered last frame but aren't this frame
-    for _, prev_hid in ipairs(_prev_hovered_ids) do
-        local still_hovered = false
-        for _, curr_hid in ipairs(all_hovered) do
-            if curr_hid == prev_hid then
-                still_hovered = true
-                break
-            end
-        end
-        if not still_hovered then
-            add_sig(prev_hid, "leave")
+    -- Track pressed/released per ID
+    _pressed_ids = {}
+    _released_ids = {}
+
+    if pressed_this_frame then
+        for _, hid in ipairs(all_hovered) do
+            _pressed_ids[hid] = true
         end
     end
 
-    -- Store current hovered IDs for next frame
-    _prev_hovered_ids = all_hovered
-
-    -- Active ID (Capture) Handling
-    local active = llay.get_capture()
-    M.active_id = active
-
-    if active then
-        add_sig(active, "hold")
-        if dragging then add_sig(active, "drag") end
-        if released then
-            if llay.pointer_over(active) then
-                add_sig(active, "release_inside")
-            else
-                add_sig(active, "release_outside")
+    if released_this_frame then
+        -- Release applies to active capture if any, otherwise to hovered
+        if M.active_id then
+            _released_ids[M.active_id] = true
+        else
+            for _, hid in ipairs(all_hovered) do
+                _released_ids[hid] = true
             end
         end
+    end
+
+    -- Update hovered tracking
+    _prev_hovered_ids = _hovered_ids
+
+    -- Active ID (Capture) Handling - llui-owned capture
+    local active = M.active_id
+
+    if active and released_this_frame then
+        -- Release capture on mouse up
+        M.active_id = nil
     end
 
     -- Focus handling - outside press detection
-    if pressed and hit_id ~= M.focus_id then
-        if M.focus_id then
-            add_sig(M.focus_id, "blur")
-        end
-        if hit_id then
-            add_sig(hit_id, "focus")
-            M.focus_id = hit_id
-        else
-            M.focus_id = nil
-        end
+    if pressed_this_frame and hit_id ~= M.focus_id then
+        M.focus_id = hit_id
     end
 
     -- Update previous state
-    _prev_down = is_down
+    _prev_down = _curr_down
 end
 
 function M.set_last_item(id)
@@ -167,16 +147,12 @@ function M.get_chars_pressed()
     return chars
 end
 
--- Get all signals for a specific ID
-function M.get_signals(id)
-    return M.signals[id] or {}
-end
-
--- Check if a specific signal is present for an ID
-function M.has_signal(id, signal)
-    local sigs = M.signals[id]
-    return sigs and sigs[signal] == true
-end
+-- LEGACY API REMOVED - Use new primitives instead:
+--   M.is_hot(id)      - Check if pointer is over element
+--   M.pressed(id)     - Check if element was pressed this frame
+--   M.released(id)    - Check if element was released this frame
+--   M.is_active(id)   - Check if element is captured/active
+--   M.is_focused(id)  - Check if element has focus
 
 -- Focus management API
 function M.set_focus(id)
@@ -229,10 +205,167 @@ end
 
 -- Utility: Get pointer delta for drag operations
 function M.get_pointer_delta()
-    return {
-        x = _prev_pointer_pos.x,
-        y = _prev_pointer_pos.y
-    }
+	return {
+		x = _prev_pointer_pos.x,
+		y = _prev_pointer_pos.y
+	}
+end
+
+-- ==================================================================================
+-- PRIMITIVE API
+-- Widget-friendly access to interaction state
+-- ==================================================================================
+
+-- Get full pointer state in one call
+-- Returns: { pos = {x,y}, delta = {x,y}, down = bool, pressed = bool, released = bool }
+function M.pointer()
+	local pressed = false
+	local released = false
+	
+	-- Check if pointer is currently down and was just pressed this frame
+	if _curr_down and not _prev_down then
+		pressed = true
+	end
+	
+	-- Check if pointer was released this frame
+	if not _curr_down and _prev_down then
+		released = true
+	end
+	
+	return {
+		pos = { x = _pointer_pos.x, y = _pointer_pos.y },
+		delta = { x = _pointer_delta.x, y = _pointer_delta.y },
+		down = _curr_down,
+		pressed = pressed,
+		released = released
+	}
+end
+
+-- Get the topmost (frontmost) element ID under the pointer
+function M.get_hot_id()
+	return M.hot_id
+end
+
+-- Get the full hit path (array of IDs from topmost to bottom)
+function M.hot_path()
+	return llay.get_hit_path(_pointer_pos.x, _pointer_pos.y)
+end
+
+-- Check if specific ID is in the hot path (hovered)
+function M.is_hot(id)
+	if not id then return false end
+	return _hovered_ids[id] == true
+end
+
+-- Check if specific ID is active (captured)
+function M.is_active(id)
+	return M.active_id == id
+end
+
+-- Check if press occurred on this ID this frame
+function M.pressed(id)
+	if not id then return false end
+	return _pressed_ids[id] == true
+end
+
+-- Check if release occurred on this ID this frame
+function M.released(id)
+	if not id then return false end
+	return _released_ids[id] == true
+end
+
+-- Get drag delta for a captured element
+function M.drag_delta(id)
+	if not id or M.active_id ~= id then
+		return { x = 0, y = 0 }
+	end
+	return { x = _pointer_delta.x, y = _pointer_delta.y }
+end
+
+-- Button primitive - combines all button logic in one call
+-- Returns: { hovered, held, pressed, released, clicked }
+function M.button(id, opts)
+	opts = opts or {}
+	local hovered = M.is_hot(id)
+	local pressed = M.pressed(id)
+	local released = M.released(id)
+	local held = M.is_active(id)
+	
+	-- Handle capture
+	if pressed and hovered then
+		M.active_id = id
+		held = true
+	end
+	
+	-- Clicked = released while active and still hovered
+	local clicked = false
+	if released and held and hovered then
+		clicked = true
+		M.active_id = nil
+	elseif released and held and not hovered then
+		-- Released outside, cancel
+		M.active_id = nil
+	end
+	
+	return {
+		hovered = hovered,
+		held = held,
+		pressed = pressed,
+		released = released,
+		clicked = clicked
+	}
+end
+
+-- Drag primitive - handles drag logic
+-- Returns: { dragging, delta, start_pos, current_pos, pressed, released }
+function M.drag(id, opts)
+	opts = opts or {}
+	local hovered = M.is_hot(id)
+	local pressed = M.pressed(id)
+	local released = M.released(id)
+	local active = M.is_active(id)
+	local dragging = false
+	
+	-- Start drag on press
+	if pressed and hovered then
+		M.active_id = id
+		active = true
+	end
+	
+	-- Dragging = active and pointer is down
+	if active and _curr_down then
+		dragging = true
+	end
+	
+	-- Release on mouse up
+	if released and active then
+		M.active_id = nil
+		active = false
+		dragging = false
+	end
+	
+	return {
+		dragging = dragging,
+		delta = dragging and { x = _pointer_delta.x, y = _pointer_delta.y } or { x = 0, y = 0 },
+		start_pos = { x = _pointer_pos.x, y = _pointer_pos.y },  -- Simplified
+		current_pos = { x = _pointer_pos.x, y = _pointer_pos.y },
+		pressed = pressed,
+		released = released and active
+	}
+end
+
+-- Check if press occurred outside given IDs (for menu/combo close behavior)
+-- ids: array of element IDs to check against
+function M.outside_pressed(ids)
+	if not M.pressed(M.hot_id) then return false end
+	
+	local hot_id = M.hot_id
+	if not hot_id then return true end
+	
+	for _, id in ipairs(ids or {}) do
+		if id == hot_id then return false end
+	end
+	return true
 end
 
 return M

@@ -1,68 +1,63 @@
--- Behaviors module
--- Provides FSM-based interaction behaviors for widgets
+-- Behaviors module (Deprecated - Use kernel primitives instead)
+-- 
+-- This module is kept for backwards compatibility but the FSM-based approach
+-- has been replaced with direct kernel primitives.
+--
+-- New approach:
+--   - Use kernel.button(id) for click interactions
+--   - Use kernel.drag(id) for drag interactions  
+--   - Use kernel.is_hot(id) for hover detection
+--   - Use kernel.pressed(id) / kernel.released(id) for precise event detection
+--   - Use memory module directly for persistent widget state
 
-local fsm = require("llui.fsm")
 local memory = require("llui.memory")
 local kernel = require("llui.kernel")
 
 local M = {}
 
--- FSM configurations
+-- DEPRECATED: FSM configurations are no longer used
+-- These are kept for reference but should not be used in new code
 M.pointer_intent = require("llui.behaviors.pointer_intent")
 M.continuous_drag = require("llui.behaviors.continuous_drag")
 M.text_edit = require("llui.behaviors.text_edit")
 M.menu_structure = require("llui.behaviors.menu_structure")
 M.window_manager = require("llui.behaviors.window_manager")
 
+-- DEPRECATED: Use kernel primitives instead
 -- Helper: Get or create FSM instance for a widget
 function M.get_fsm(id, behavior_config)
-    local fsm_key = id .. "_fsm_" .. behavior_config.name
-    local instance = memory.get_state(fsm_key)
-
-    if not instance then
-        instance = fsm.create(behavior_config)
-        memory.set_state(fsm_key, instance)
-    end
-
-    return instance
+    error("FSM-based behaviors are deprecated. Use kernel.button() or kernel.drag() instead.")
 end
 
+-- DEPRECATED: Use kernel primitives instead
 -- Helper: Step FSM with kernel signals
 function M.step_fsm(instance, id)
-    local signals = kernel.get_signals(id)
-    for sig, _ in pairs(signals) do
-        fsm.step(instance, sig, { id = id })
-    end
-    return signals
+    error("FSM-based behaviors are deprecated. Use kernel primitives instead.")
 end
 
+-- DEPRECATED: Use kernel primitives instead
 -- Helper: Full FSM update cycle (get + step)
 function M.update(id, behavior_config)
-    local instance = M.get_fsm(id, behavior_config)
-    local signals = M.step_fsm(instance, id)
-    return instance, signals
+    error("FSM-based behaviors are deprecated. Use kernel.button() or kernel.drag() instead.")
 end
 
--- Helper: Map FSM state to visual state for theme.interact()
-function M.to_visual_state(fsm_state)
-    if fsm_state == "hot" or fsm_state == "open" then
+-- HELPER: Map interaction state to visual state for theme
+-- This function is still useful
+function M.to_visual_state(state)
+    if state == "hot" or state == "open" or state == "hovered" then
         return "hovered"
-    elseif fsm_state == "active" or fsm_state == "dragging" then
+    elseif state == "active" or state == "dragging" or state == "held" then
         return "active"
-    elseif fsm_state == "disabled" then
+    elseif state == "disabled" or state == "noninteractive" then
         return "noninteractive"
     else
         return "inactive"
     end
 end
 
--- Helper: Check if FSM has triggered a "commit" action
+-- DEPRECATED: Use kernel.button(id).clicked instead
 function M.is_clicked(instance)
-    local clicked = instance.data.clicked == true
-    if clicked then
-        instance.data.clicked = false
-    end
-    return clicked
+    error("FSM-based is_clicked is deprecated. Use kernel.button(id).clicked instead.")
 end
 
 return M

@@ -2,10 +2,7 @@ local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
 local atoms = require("llui.widgets.atoms")
-local fsm = require("llui.fsm")
-local memory = require("llui.memory")
 local kernel = require("llui.kernel")
-local continuous_drag = require("llui.behaviors.continuous_drag")
 
 local M = {}
 
@@ -21,18 +18,16 @@ function M.slider(value, min, max, width, options)
     local render_val = math.max(min, math.min(max, value))
     local normalized = (render_val - min) / (max - min)
 
-    -- Get or create drag FSM
-    local fsm_key = id_num .. "_drag_fsm"
-    local drag_fsm = memory.get_state(fsm_key)
-    if not drag_fsm then
-        drag_fsm = fsm.create(continuous_drag)
-        memory.set_state(fsm_key, drag_fsm)
-    end
+    -- Use kernel drag primitive
+    local drag = kernel.drag(id_num)
+    local hovered = kernel.is_hot(id_num)
 
-    -- Determine visual state from drag FSM
+    -- Determine visual state
     local visual_state = "inactive"
-    if drag_fsm.state == "dragging" then
+    if drag.dragging then
         visual_state = "active"
+    elseif hovered and enabled then
+        visual_state = "hovered"
     elseif not enabled then
         visual_state = "noninteractive"
     end
@@ -69,25 +64,13 @@ function M.slider(value, min, max, width, options)
 
     -- Bounding box comes from previous frame layout (correct for immediate-mode interactions)
     local track_rect = nil
-    local data = llay._core.get_element_data(id_num)
-    if data and data.found and data.boundingBox and data.boundingBox.width > 0 then
-        track_rect = data.boundingBox
-    end
-
-    -- NOW pump signals to FSM (after element exists for hit-testing)
-    local signals = kernel.get_signals(id_num)
-    for sig, _ in pairs(signals) do
-        fsm.step(drag_fsm, sig, { id = id_num })
-    end
-
-    -- Handle hover visual state (after element exists)
-    if enabled and signals.hover and drag_fsm.state ~= "dragging" then
-        visual_state = "hovered"
-        visuals = theme.visuals_for_state(visual_state)
+    local rect = llay.get_rect(id_num)
+    if rect.found and rect.width > 0 then
+        track_rect = rect
     end
 
     -- Handle drag to update value
-    if drag_fsm.state == "dragging" and track_rect and track_rect.width > 0 then
+    if drag.dragging and track_rect and track_rect.width > 0 then
         local mp = kernel.pointer_pos()
         local local_x = mp.x - track_rect.x
         local new_norm = local_x / track_rect.width
@@ -98,7 +81,7 @@ function M.slider(value, min, max, width, options)
     end
 
     -- Handle press to jump to position
-    if signals.press and track_rect and track_rect.width > 0 then
+    if drag.pressed and track_rect and track_rect.width > 0 then
         local mp = kernel.pointer_pos()
         local local_x = mp.x - track_rect.x
         local new_norm = local_x / track_rect.width

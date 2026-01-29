@@ -21,7 +21,7 @@ function M.get(prefix, label, override_id)
             return override_id
         elseif t == "number" then
             -- Convert number to ID struct
-            return llay._core.Llay__HashNumber(override_id, 0)
+            return llay.HashNumber(override_id, 0)
         elseif t == "string" then
             -- Convert string to ID struct
             return llay.ID(override_id)

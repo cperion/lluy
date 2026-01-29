@@ -4,13 +4,10 @@ local id_sys = require("llui.id")
 local Component = require("llui.component")
 local M_sel = require("llui.widgets.selectable")
 local atoms = require("llui.widgets.atoms")
-local pointer_intent = require("llui.behaviors.pointer_intent")
-local menu_structure = require("llui.behaviors.menu_structure")
 local memory = require("llui.memory")
-local fsm = require("llui.fsm")
 local kernel = require("llui.kernel")
 
--- ComboBox uses two FSMs, so we need custom handling
+-- ComboBox using kernel primitives (no FSMs)
 local M = {}
 
 function M.combo_box(label, current_value, options_list, options)
@@ -20,25 +17,16 @@ function M.combo_box(label, current_value, options_list, options)
 
     local width = options.width or 120
 
-    -- Get or create menu FSM for open/close state
-    local fsm_key = id_num .. "_menu_fsm"
-    local menu_fsm = memory.get_state(fsm_key)
-    if not menu_fsm then
-        menu_fsm = fsm.create(menu_structure)
-        memory.set_state(fsm_key, menu_fsm)
-    end
-
-    -- Get or create trigger FSM for button interaction
-    local trigger_fsm_key = id_num .. "_trigger_fsm"
-    local trigger_fsm = memory.get_state(trigger_fsm_key)
-    if not trigger_fsm then
-        trigger_fsm = fsm.create(pointer_intent)
-        memory.set_state(trigger_fsm_key, trigger_fsm)
-    end
+    -- Menu state (using memory instead of FSM)
+    local is_open_key = id_num .. "_is_open"
+    local is_open = memory.get_state(is_open_key, false)
 
     local trigger_id = llay.ID(id_num .. "_trigger")
     local trigger_id_num = id_sys.to_number(trigger_id)
     local trigger_rect = {x=0, y=0, width=0, height=0}
+
+    -- Use kernel button primitive for trigger
+    local btn = kernel.button(trigger_id_num)
 
     llay.Element({
         layout = {
@@ -52,35 +40,22 @@ function M.combo_box(label, current_value, options_list, options)
             llay.Text(label, { fontSize = theme.text_styles.body.size, color = theme.visuals.colors.fg_stroke.text.primary })
         end
 
-        -- Trigger Box
-        -- Feed signals to trigger FSM
-        local signals = kernel.get_signals(trigger_id_num)
-        for sig, _ in pairs(signals) do
-            fsm.step(trigger_fsm, sig, { id = trigger_id_num })
-        end
-
         -- Get element rect for popup positioning
-        local data = llay._core.get_element_data(trigger_id_num)
-        if data and data.boundingBox then
-            trigger_rect = data.boundingBox
+        local rect = llay.get_rect(trigger_id_num)
+        if rect.found then
+            trigger_rect = rect
         end
 
         -- Toggle menu on click
-        if trigger_fsm.data.clicked then
-            trigger_fsm.data.clicked = false
-            if menu_fsm.state == "closed" then
-                fsm.step(menu_fsm, "press", { id = id_num })
-            else
-                fsm.step(menu_fsm, "press", { id = id_num })
-            end
+        if btn.clicked then
+            is_open = not is_open
+            memory.set_state(is_open_key, is_open)
         end
 
         -- Determine visual state
         local visual_state = "inactive"
-        if trigger_fsm.state == "hot" then visual_state = "hovered"
-        elseif trigger_fsm.state == "active" then visual_state = "active" end
-
-        local is_open = (menu_fsm.state == "open")
+        if btn.hovered then visual_state = "hovered"
+        elseif btn.held then visual_state = "active" end
         if is_open then visual_state = "open" end
 
         local visuals = theme.visuals_for_state(visual_state)
@@ -126,24 +101,22 @@ function M.combo_box(label, current_value, options_list, options)
             end)
         end)
 
-        -- Handle focus and keyboard
-        if trigger_fsm.data.clicked and options.focusable ~= false then
+        -- Handle focus on click
+        if btn.clicked and options.focusable ~= false then
             kernel.set_focus(trigger_id_num)
             focused = true
         end
 
         -- Toggle open on Enter/Space when focused
         if focused and (kernel.is_key_pressed(kernel.Key.ENTER) or kernel.is_key_pressed(kernel.Key.SPACE)) then
-            if menu_fsm.state == "closed" then
-                fsm.step(menu_fsm, "press", { id = id_num })
-            else
-                fsm.step(menu_fsm, "press", { id = id_num })
-            end
+            is_open = not is_open
+            memory.set_state(is_open_key, is_open)
         end
 
         -- Handle escape to close
         if is_open and kernel.is_key_pressed(kernel.Key.ESCAPE) then
-            fsm.step(menu_fsm, "key_esc", { id = id_num })
+            is_open = false
+            memory.set_state(is_open_key, false)
         end
 
         -- Keyboard navigation when open
@@ -168,8 +141,14 @@ function M.combo_box(label, current_value, options_list, options)
         end
     end)
 
+    -- Close on outside click (using kernel.outside_pressed)
+    if is_open and kernel.outside_pressed({trigger_id_num, id_num}) then
+        is_open = false
+        memory.set_state(is_open_key, false)
+    end
+
     -- Only show popup if trigger_rect is valid
-    if menu_fsm.state == "open" and trigger_rect.width > 0 then
+    if is_open and trigger_rect.width > 0 then
          local r = trigger_rect
          local pos_x = r.x
          local pos_y = r.y + r.height
@@ -198,7 +177,8 @@ function M.combo_box(label, current_value, options_list, options)
              for _, opt in ipairs(options_list) do
                  if M_sel.selectable(opt, opt == current_value, { id = id_num .. "_opt_" .. opt }) then
                      current_value = opt
-                     fsm.step(menu_fsm, "select_item", { id = id_num, item = opt })
+                     is_open = false
+                     memory.set_state(is_open_key, false)
                  end
              end
          end)

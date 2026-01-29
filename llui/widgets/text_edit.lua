@@ -2,12 +2,10 @@ local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
 local Component = require("llui.component")
-local text_edit_fsm = require("llui.behaviors.text_edit")
 local memory = require("llui.memory")
-local fsm = require("llui.fsm")
 local kernel = require("llui.kernel")
 
--- TextEdit uses a custom FSM, so we need a slightly different approach
+-- TextEdit using kernel primitives (no FSM)
 local M = {}
 
 function M.text_edit(text, options)
@@ -16,69 +14,84 @@ function M.text_edit(text, options)
     local id_num = id_sys.to_number(id)
     local hint = options.hint or ""
 
-    -- Get or create TextEdit FSM instance
-    local fsm_key = id_num .. "_text_fsm"
-    local edit_fsm = memory.get_state(fsm_key)
-    if not edit_fsm then
-        edit_fsm = fsm.create(text_edit_fsm)
-        memory.set_state(fsm_key, edit_fsm)
+    -- Text edit state stored in memory
+    local state_key = id_num .. "_edit_state"  -- "idle" or "editing"
+    local orig_text_key = id_num .. "_orig_text"
+    local curr_text_key = id_num .. "_curr_text"
+    local cursor_key = id_num .. "_cursor_pos"
+
+    local state = memory.get_state(state_key, "idle")
+    local is_focused = kernel.is_focused(id_num)
+
+    -- Start editing on focus/press
+    if state == "idle" and (is_focused or kernel.pressed(id_num)) then
+        state = "editing"
+        memory.set_state(state_key, "editing")
+        memory.set_state(orig_text_key, text)
+        memory.set_state(curr_text_key, text)
+        memory.set_state(cursor_key, #text)
     end
 
-    -- Get signals from kernel
-    local signals = kernel.get_signals(id_num)
-
-    -- Handle focus/blur signals
-    if signals.focus then
-        fsm.step(edit_fsm, "focus", { id = id_num, text = text })
-    elseif signals.blur then
-        fsm.step(edit_fsm, "blur", { id = id_num })
+    -- Stop editing on blur (commit)
+    if state == "editing" and not is_focused then
+        state = "idle"
+        memory.set_state(state_key, "idle")
+        text = memory.get_state(curr_text_key, text)
     end
 
-    -- Handle text input when in editing state
-    if edit_fsm.state == "editing" then
+    -- Handle text input when editing
+    if state == "editing" then
+        local curr_text = memory.get_state(curr_text_key, text)
+        local cursor_pos = memory.get_state(cursor_key, #curr_text)
+
+        -- Handle backspace
         if kernel.is_key_pressed(kernel.Key.BACKSPACE) then
-            fsm.step(edit_fsm, "key_backspace", { id = id_num })
-        end
-
-        if kernel.is_key_pressed(kernel.Key.ENTER) then
-            fsm.step(edit_fsm, "key_enter", { id = id_num })
-        end
-
-        if kernel.is_key_pressed(kernel.Key.ESCAPE) then
-            fsm.step(edit_fsm, "key_esc", { id = id_num })
-        end
-
-        local chars = kernel.get_chars_pressed()
-        for _, char in ipairs(chars) do
-            if char >= 32 and char <= 125 then -- Printable ASCII
-                fsm.step(edit_fsm, "text_input", { id = id_num, char = string.char(char) })
+            if cursor_pos > 0 then
+                curr_text = string.sub(curr_text, 1, cursor_pos - 1) .. string.sub(curr_text, cursor_pos + 1)
+                cursor_pos = cursor_pos - 1
+                memory.set_state(curr_text_key, curr_text)
+                memory.set_state(cursor_key, cursor_pos)
             end
         end
 
-        text = edit_fsm.data.text or text
-    end
-
-    -- Handle commit/revert transitions and reset to idle
-    if edit_fsm.state == "committed" or edit_fsm.state == "reverted" then
-        if edit_fsm.data.committed then
-            text = edit_fsm.data.text or text
-        elseif edit_fsm.data.reverted then
-            text = edit_fsm.data.original_text or text
+        -- Handle enter (commit)
+        if kernel.is_key_pressed(kernel.Key.ENTER) then
+            state = "idle"
+            memory.set_state(state_key, "idle")
+            text = curr_text
         end
-        fsm.step(edit_fsm, "frame", { id = id_num })
-    end
 
-    local is_focused = kernel.is_focused(id_num) or edit_fsm.state == "editing"
+        -- Handle escape (revert)
+        if kernel.is_key_pressed(kernel.Key.ESCAPE) then
+            state = "idle"
+            memory.set_state(state_key, "idle")
+            text = memory.get_state(orig_text_key, text)
+        end
+
+        -- Handle text input
+        local chars = kernel.get_chars_pressed()
+        for _, char in ipairs(chars) do
+            if char >= 32 and char <= 125 then -- Printable ASCII
+                curr_text = string.sub(curr_text, 1, cursor_pos) .. string.char(char) .. string.sub(curr_text, cursor_pos + 1)
+                cursor_pos = cursor_pos + 1
+                memory.set_state(curr_text_key, curr_text)
+                memory.set_state(cursor_key, cursor_pos)
+            end
+        end
+
+        -- Use current text for display while editing
+        text = curr_text
+    end
 
     local display_text = text
-    if #text == 0 and not is_focused then
+    if #text == 0 and state ~= "editing" then
         display_text = hint
     end
 
     local text_color = (text and #text > 0) and theme.visuals.colors.fg_stroke.text.primary
                        or theme.visuals.colors.fg_stroke.text.disabled
 
-    local border_color = is_focused and theme.selection.stroke.color or theme.visuals.colors.fg_stroke.border
+    local border_color = (is_focused or state == "editing") and theme.selection.stroke.color or theme.visuals.colors.fg_stroke.border
 
     llay.Element({
         id = id,

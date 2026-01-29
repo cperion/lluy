@@ -2,10 +2,8 @@ local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
 local Component = require("llui.component")
-local continuous_drag = require("llui.behaviors.continuous_drag")
 local atoms = require("llui.widgets.atoms")
 local memory = require("llui.memory")
-local fsm = require("llui.fsm")
 local kernel = require("llui.kernel")
 
 local M = {}
@@ -69,21 +67,16 @@ function M.v_scrollbar(scroll_id, options)
     local thumb_id = llay.ID(key_base .. "_thumb")
     local thumb_id_num = id_sys.to_number(thumb_id)
 
-    -- Drag FSM for thumb (pixel-space drag, mapped to scroll-space)
-    local fsm_key = thumb_id_num .. "_drag_fsm"
-    local drag_fsm = memory.get_state(fsm_key)
-    if not drag_fsm then
-        drag_fsm = fsm.create(continuous_drag)
-        memory.set_state(fsm_key, drag_fsm)
-    end
+    -- Use kernel drag primitive for thumb
+    local drag = kernel.drag(thumb_id_num)
+    local is_hot = kernel.is_hot(thumb_id_num) or drag.dragging
 
-    local thumb_signals = kernel.get_signals(thumb_id_num)
-    for sig, _ in pairs(thumb_signals) do
-        local ctx = { id = thumb_id_num }
-        if sig == "press" then
-            ctx.pos = { x = 0, y = thumb_y }
-        end
-        fsm.step(drag_fsm, sig, ctx)
+    -- Store drag start position when drag begins
+    local drag_start_y_key = thumb_id_num .. "_drag_start_y"
+    local drag_start_thumb_key = thumb_id_num .. "_drag_start_thumb"
+    if drag.pressed then
+        memory.set_state(drag_start_y_key, kernel.pointer_pos().y)
+        memory.set_state(drag_start_thumb_key, thumb_y)
     end
 
     local visuals = theme.visuals
@@ -91,8 +84,6 @@ function M.v_scrollbar(scroll_id, options)
     local thumb_col = options.thumb_color or visuals.colors.bg_fill.primary
     local thumb_col_hot = options.thumb_hover_color or visuals.colors.bg_fill.header
     local stroke_col = options.stroke_color or visuals.colors.fg_stroke.border
-
-    local is_hot = thumb_signals.hover or drag_fsm.state == "dragging"
 
     llay.Element({
         id = track_id,
@@ -127,7 +118,7 @@ function M.v_scrollbar(scroll_id, options)
     end)
 
     -- Track click paging (only when not dragging thumb)
-    if drag_fsm.state ~= "dragging" and kernel.has_signal(track_id_num, "press") then
+    if not drag.dragging and kernel.pressed(track_id_num) then
         local mp = kernel.pointer_pos()
         local local_y = mp.y - (info.boundingBox and info.boundingBox.y or 0)
         if local_y < thumb_y then
@@ -139,8 +130,12 @@ function M.v_scrollbar(scroll_id, options)
     end
 
     -- Apply thumb drag
-    if drag_fsm.state == "dragging" and drag_fsm.data.current_pos then
-        local new_thumb_y = drag_fsm.data.current_pos.y
+    if drag.dragging then
+        local drag_start_y = memory.get_state(drag_start_y_key, kernel.pointer_pos().y)
+        local drag_start_thumb = memory.get_state(drag_start_thumb_key, thumb_y)
+        local curr_y = kernel.pointer_pos().y
+        local delta_y = curr_y - drag_start_y
+        local new_thumb_y = drag_start_thumb + delta_y
         if new_thumb_y < 0 then new_thumb_y = 0 end
         if new_thumb_y > thumb_range then new_thumb_y = thumb_range end
         local new_norm = new_thumb_y / thumb_range

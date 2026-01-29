@@ -2,9 +2,8 @@ local llay = require("init")
 local theme = require("llui.design.theme")
 local atoms = require("llui.widgets.atoms")
 local Component = require("llui.component")
-local pointer_intent = require("llui.behaviors.pointer_intent")
 
-local Checkbox = Component.create("chk", pointer_intent)
+local Checkbox = Component.create("chk")
 
 function Checkbox.render_impl(ctx)
     -- Checkbox specific args
