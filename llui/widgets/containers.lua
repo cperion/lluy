@@ -4,7 +4,7 @@ local id_sys = require("llui.id")
 local memory = require("llui.memory")
 local interact = require("llui.interact")
 local atoms = require("llui.widgets.atoms")
-local window_mgr = require("llui.behaviors.window_manager")
+local Draggable = require("llui.behaviors.draggable")
 
 local M = {}
 
@@ -48,17 +48,19 @@ function M.window(title, options, children_fn)
         return is_open, is_collapsed
     end
     
-    -- Use window manager behavior for z-index management
-    -- Check if this window should be brought to front
-    window_mgr.check_bring_to_front(id.id)
+    -- Use capture semantics for "frontness" - no manual window manager needed
+    -- The window with capture automatically becomes the front window
+    local capture = llay.get_capture()
+    local is_front = (capture == id.id)
     
-    -- Floating Logic with dynamic z-index
+    -- Floating Logic with z-index based on capture state
     local floating_props = nil
     if options.floating then
         local pos = memory.get_state(id.id .. "_pos", options.default_pos or { x = 100, y = 100 })
         
-        -- Calculate z-index using window manager
-        local final_z = window_mgr.calculate_z_index(id.id, options.z_index)
+        -- Front window (captured) gets lower z-index to render LAST (on top)
+        -- In llay, LOWER z-index renders last
+        local final_z = is_front and 1 or options.z_index or 50
         
         floating_props = {
             attachTo = llay.FloatingAttachToElement.ROOT,
@@ -86,6 +88,17 @@ function M.window(title, options, children_fn)
     }, function()
         -- Title Bar
         local tb_id = llay.ID(id.id .. "_titlebar")
+        
+        -- Check titlebar hover for drag initiation
+        local titlebar_hovered = false
+        if options.floating then
+            local tb_data = llay._core.get_element_data(tb_id.id)
+            if tb_data and tb_data.found then
+                local mp = _G.raylib.GetMousePosition()
+                titlebar_hovered = llay._core.point_is_inside_rect(mp, tb_data.boundingBox)
+            end
+        end
+        
         llay.Element({
             id = tb_id,
             backgroundColor = theme.visuals.colors.bg_fill.header,
@@ -165,63 +178,28 @@ function M.window(title, options, children_fn)
             end
         end)
         
-        -- Check if window is clicked (anywhere) to bring to front
-        -- CRITICAL: Only mark as clicked if this is the TOPMOST floating window
-        -- This prevents multiple overlapping windows all thinking they're front
-        if options.floating and _G.raylib.IsMouseButtonPressed(0) then
-            local topmost_window = window_mgr.get_topmost_window_at_mouse()
-            if topmost_window == id.id then
-                -- This window is the topmost - mark it for bringing to front
-                window_mgr.mark_clicked(id.id)
-            end
-        end
-        
-        -- Drag handling
+        -- Drag handling using Draggable behavior
         if options.floating then
-             local hovered = llay._core.pointer_over(tb_id.id)
-             local down = _G.raylib.IsMouseButtonDown(0)
-             
-             local drag_state_key = id.id .. "_dragging"
-             local is_dragging = memory.get_state(drag_state_key, false)
-             
-             -- Check if any control buttons are hovered
-             local button_hovered = false
-             if options.collapsible ~= false then
-                 button_hovered = button_hovered or llay._core.pointer_over(llay.ID(id.id .. "_collapse").id)
-             end
-             if options.closable ~= false then
-                 button_hovered = button_hovered or llay._core.pointer_over(llay.ID(id.id .. "_close").id)
-             end
-             
-             -- Start dragging: must be hovered, not over buttons, mouse down, not already dragging,
-             -- and nothing else has capture
-             if down and hovered and not button_hovered and not is_dragging and not interact.has_capture() then
-                 is_dragging = true
-                 memory.set_state(drag_state_key, true)
-                 -- Manually capture pointer for this window
-                 interact.capture(tb_id.id)
-                 -- Mark for bringing to front NEXT frame
-                 window_mgr.mark_clicked(id.id)
-             elseif not down and is_dragging then
-                 -- Stop dragging when mouse released
-                 is_dragging = false
-                 memory.set_state(drag_state_key, false)
-                 -- Release capture
-                 interact.release()
-             end
-             
-             -- Continue dragging if we have capture
-             if is_dragging and interact.is_captured(tb_id.id) then
-                 local delta = _G.raylib.GetMouseDelta()
-                 local pos = memory.get_state(id.id .. "_pos", options.default_pos or { x = 100, y = 100 })
-                 pos.x = pos.x + delta.x
-                 pos.y = pos.y + delta.y
-                 memory.set_state(id.id .. "_pos", pos)
-             elseif is_dragging and not interact.is_captured(tb_id.id) then
-                 -- Lost capture to another element
-                 is_dragging = false
-                 memory.set_state(drag_state_key, false)
-             end
+            -- Don't drag if control buttons are hovered
+            local button_hovered = false
+            if options.collapsible ~= false then
+                button_hovered = button_hovered or llay._core.pointer_over(llay.ID(id.id .. "_collapse").id)
+            end
+            if options.closable ~= false then
+                button_hovered = button_hovered or llay._core.pointer_over(llay.ID(id.id .. "_close").id)
+            end
+            
+            -- Use Draggable behavior - simple interface, complex implementation hidden
+            local drag = Draggable.update(tb_id.id, { 
+                hovered = titlebar_hovered and not button_hovered 
+            })
+            
+            if drag.dragging then
+                local pos = memory.get_state(id.id .. "_pos", options.default_pos or { x = 100, y = 100 })
+                pos.x = pos.x + drag.delta.x
+                pos.y = pos.y + drag.delta.y
+                memory.set_state(id.id .. "_pos", pos)
+            end
         end
         
         -- Body (only show if not collapsed)
@@ -247,6 +225,9 @@ function M.scroll_area(options, children_fn)
     local width = options.width or "GROW"
     local height = options.height or "GROW"
     
+    -- Get scroll offset from llay core
+    local scroll_offset = llay._core.get_scroll_offset and llay._core.get_scroll_offset() or { x = 0, y = 0 }
+    
     llay.Element({
         id = id,
         layout = {
@@ -254,7 +235,11 @@ function M.scroll_area(options, children_fn)
             layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
             childGap = theme.spacing.item_spacing.medium
         },
-        clip = { vertical = true, horizontal = false } -- Enable scrolling
+        clip = { 
+            vertical = true, 
+            horizontal = options.horizontal or false,
+            childOffset = scroll_offset
+        }
     }, children_fn)
 end
 

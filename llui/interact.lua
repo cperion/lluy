@@ -12,15 +12,13 @@ M.States = {
 }
 
 local _last_response = nil
-local _captured_id = nil
-local _capture_is_manual = false
 local _focused_id = nil
 
 function M.get_last_response()
     return _last_response
 end
 
--- Focus management API
+-- Focus management API (still needed for keyboard)
 function M.focus(id)
     _focused_id = id
 end
@@ -37,29 +35,29 @@ function M.get_focused()
     return _focused_id
 end
 
--- Manual capture API
+-- Capture API - delegates to llay core (simple interface, complex implementation)
 function M.capture(id)
-    _captured_id = id
-    _capture_is_manual = true
+    llay.capture(id)
 end
 
 function M.release()
-    _captured_id = nil
-    _capture_is_manual = false
+    llay.release_capture()
 end
 
 function M.is_captured(id)
-    return _captured_id == id
+    return llay.is_captured(id)
 end
 
 function M.has_capture()
-    return _captured_id ~= nil
+    return llay.get_capture() ~= nil
 end
 
 function M.get_capture()
-    return _captured_id
+    return llay.get_capture()
 end
 
+-- Main interaction response function
+-- Uses capture-first input model - widgets don't need to check "am I topmost?"
 function M.response(id, options)
     options = options or {}
     local enabled = (options.enabled ~= false)
@@ -67,23 +65,27 @@ function M.response(id, options)
     -- Handle both string and numeric IDs
     local numeric_id = tonumber(id) or id
 
-    local hovered = llay._core.pointer_over(numeric_id)
+    -- Use llay.hit_test which respects capture semantics
+    local mp = raylib.GetMousePosition()
+    local hit_id = llay.hit_test(mp.x, mp.y)
+    local hovered = (hit_id == numeric_id)
+    
     local down = raylib.IsMouseButtonDown(0)
     local released = raylib.IsMouseButtonReleased(0)
-
+    
     local active = false
     local clicked = false
 
     if enabled then
-        -- CAPTURE LOGIC
-        if _captured_id == nil and hovered and down then
-            -- Nothing captured yet, we can capture if hovered and mouse down
-            _captured_id = numeric_id
-            _capture_is_manual = false
-        end
+        -- Capture is now handled by llay core, we just check it
+        local capture = llay.get_capture()
+        local is_captured = (capture == numeric_id)
         
-        -- Check if we're the captured element
-        local is_captured = (_captured_id == numeric_id)
+        -- Auto-capture on mouse down if hovered and nothing captured
+        if capture == nil and hovered and down then
+            llay.capture(numeric_id)
+            is_captured = true
+        end
         
         if is_captured then
             -- We have capture, stay active while mouse is down
@@ -91,10 +93,8 @@ function M.response(id, options)
                 active = true
             elseif released then
                 clicked = true
-                -- Auto-release on mouse up (unless manually captured)
-                if not _capture_is_manual then
-                    _captured_id = nil
-                end
+                -- Auto-release on mouse up (unless manually captured via llay.capture)
+                llay.release_capture()
             end
         end
     end
@@ -109,7 +109,7 @@ function M.response(id, options)
     local resp = {
         id = numeric_id,
         enabled = enabled,
-        hovered = (enabled and hovered),
+        hovered = (enabled and hovered and not active),
         active = active,
         clicked = clicked,
         focused = (_focused_id == numeric_id),
@@ -120,12 +120,10 @@ function M.response(id, options)
     return resp
 end
 
--- Reset capture at end of frame if needed (optional cleanup)
+-- End frame cleanup (optional - llay core handles auto-release)
 function M.end_frame()
-    -- If mouse is released and we have auto-capture, ensure it's released
-    if not raylib.IsMouseButtonDown(0) and not _capture_is_manual then
-        _captured_id = nil
-    end
+    -- Capture is now managed by llay core
+    -- This function is kept for API compatibility
 end
 
 return M

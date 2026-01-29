@@ -38,18 +38,13 @@ function M.begin_frame()
     local wheel = raylib.GetMouseWheelMove()
     local dt = raylib.GetFrameTime()
 
+    -- Single call to update core pointer state (handles capture internally)
     llay.set_pointer_state(mp.x, mp.y, down)
     
-    -- Update scroll with capture awareness
-    local interact = require("llui.interact")
-    local captured_id = interact.get_capture() or 0
-    local wheel_delta = interact.has_capture() and 0 or (wheel * 20)
-    llay.update_scroll_containers(true, 0, wheel_delta, dt, captured_id)
-    
-    -- Safety: if mouse released, ensure capture is cleared for next frame
-    if not down then
-        interact.release()
-    end
+    -- Update scroll containers - uses internal capture state from llay core
+    -- Only the captured or topmost scroll container receives wheel events
+    local wheel_delta = llay.get_capture() and 0 or (wheel * 20)
+    llay.update_scroll_containers(true, 0, wheel_delta, dt)
     
     llay.set_dimensions(raylib.GetScreenWidth(), raylib.GetScreenHeight())
 
