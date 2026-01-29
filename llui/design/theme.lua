@@ -128,27 +128,19 @@ function M.set_theme(name, variant)
 end
 
 -- 6. INTERACTION LOGIC
-function M.interact(response, options)
-    local w = M.widgets -- uses proxy, so it's always active theme
-    local visuals
-    
-    local selected = false
-    local open = false
-    
-    if type(options) == "table" then
-        selected = options.selected
-        open = options.open
-    elseif type(options) == "boolean" then
-        selected = options
-    end
 
-    if not response.enabled then
+-- New API: Get visuals directly from state string
+function M.visuals_for_state(state, selected)
+    local w = M.widgets
+    local visuals
+
+    if state == "noninteractive" or state == "disabled" then
         visuals = w.noninteractive
-    elseif open then
+    elseif state == "open" then
         visuals = w.open
-    elseif response.active then
+    elseif state == "active" then
         visuals = w.active
-    elseif response.hovered then
+    elseif state == "hovered" or state == "hot" then
         visuals = w.hovered
     else
         visuals = w.inactive
@@ -172,6 +164,27 @@ function M.interact(response, options)
     end
 
     return final_visuals
+end
+
+-- Legacy API (for migration period only)
+function M.interact(response, options)
+    local state = "inactive"
+    if not response.enabled then
+        state = "noninteractive"
+    elseif response.active then
+        state = "active"
+    elseif response.hovered then
+        state = "hovered"
+    end
+
+    local selected = false
+    if type(options) == "table" then
+        selected = options.selected
+    elseif type(options) == "boolean" then
+        selected = options
+    end
+
+    return M.visuals_for_state(state, selected)
 end
 
 return M

@@ -2,8 +2,11 @@ local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
 local memory = require("llui.memory")
-local interact = require("llui.interact")
 local atoms = require("llui.widgets.atoms")
+local fsm = require("llui.fsm")
+local kernel = require("llui.kernel")
+local pointer_intent = require("llui.behaviors.pointer_intent")
+local menu_structure = require("llui.behaviors.menu_structure")
 
 local M = {}
 
@@ -23,14 +26,56 @@ end
 
 function M.menu_button(label, children_fn)
     local id = id_sys.get("menu", label)
-    local is_open = memory.get_state(id.id, false)
-    
+
+    -- Get or create menu FSM for open/close state
+    local menu_fsm_key = id.id .. "_menu_fsm"
+    local menu_fsm = memory.get_state(menu_fsm_key)
+    if not menu_fsm then
+        menu_fsm = fsm.create(menu_structure)
+        memory.set_state(menu_fsm_key, menu_fsm)
+    end
+
+    -- Get or create button FSM for interaction
     local btn_id = id_sys.get("menu_btn", label)
-    local resp = interact.response(btn_id.id)
-    
-    -- Use theme interact for consistent 5-state styling
-    local visuals = theme.interact(resp, { open = is_open })
-    
+    local btn_fsm_key = btn_id.id .. "_btn_fsm"
+    local btn_fsm = memory.get_state(btn_fsm_key)
+    if not btn_fsm then
+        btn_fsm = fsm.create(pointer_intent)
+        memory.set_state(btn_fsm_key, btn_fsm)
+    end
+
+    -- Feed signals to button FSM
+    local signals = kernel.get_signals(btn_id.id)
+    for sig, _ in pairs(signals) do
+        fsm.step(btn_fsm, sig, { id = btn_id.id })
+    end
+
+    -- Get element rect for popup positioning
+    local data = llay._core.get_element_data(btn_id.id)
+    local btn_rect = {x=0, y=0, width=0, height=0}
+    if data and data.boundingBox then
+        btn_rect = data.boundingBox
+    end
+
+    -- Toggle menu on click
+    if btn_fsm.data.clicked then
+        btn_fsm.data.clicked = false
+        if menu_fsm.state == "closed" then
+            fsm.step(menu_fsm, "press", { id = id.id })
+        else
+            fsm.step(menu_fsm, "press", { id = id.id })
+        end
+    end
+
+    -- Determine visual state
+    local visual_state = "inactive"
+    if btn_fsm.state == "hot" then visual_state = "hovered"
+    elseif btn_fsm.state == "active" then visual_state = "active" end
+
+    if menu_fsm.state == "open" then visual_state = "open" end
+
+    local visuals = theme.visuals_for_state(visual_state)
+
     llay.Element({
         id = btn_id,
         backgroundColor = visuals.bg_fill,
@@ -46,14 +91,10 @@ function M.menu_button(label, children_fn)
         })
     end)
 
-    if resp.clicked then
-        memory.set_state(id.id, not is_open)
-    end
-    
     -- Check rect width to ensure valid layout before showing popup
-    if is_open and resp.rect.width > 0 then
-        local r = resp.rect
-        
+    if menu_fsm.state == "open" and btn_rect.width > 0 then
+        local r = btn_rect
+
         llay.Element({
             id = id_sys.get("menu_popup", label),
             layout = {
@@ -65,7 +106,7 @@ function M.menu_button(label, children_fn)
             floating = {
                 attachTo = llay.FloatingAttachToElement.ROOT,
                 zIndex = 105,
-                offset = { x = r.x, y = r.y + r.height + 1 } -- Position below button
+                offset = { x = r.x, y = r.y + r.height + 1 }
             }
         }, function()
             llay.Custom({

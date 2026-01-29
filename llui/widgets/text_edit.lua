@@ -1,7 +1,10 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
-local interact = require("llui.interact")
 local id_sys = require("llui.id")
+local fsm = require("llui.fsm")
+local memory = require("llui.memory")
+local kernel = require("llui.kernel")
+local text_edit_fsm = require("llui.behaviors.text_edit")
 
 local M = {}
 
@@ -9,42 +12,74 @@ function M.text_edit(text, options)
     options = options or {}
     local id = id_sys.get("text_edit", nil, options.id)
     local hint = options.hint or ""
-    
-    local resp = interact.response(id.id, options)
-    local is_focused = resp.focused
-    
-    -- Handle blur on outside click
-    if _G.raylib.IsMouseButtonPressed(0) and not resp.hovered and is_focused then
-        interact.blur()
+
+    -- Get or create TextEdit FSM instance
+    local fsm_key = id.id .. "_text_fsm"
+    local edit_fsm = memory.get_state(fsm_key)
+    if not edit_fsm then
+        edit_fsm = fsm.create(text_edit_fsm)
+        memory.set_state(fsm_key, edit_fsm)
     end
-    
-    -- Input Handling (only when focused)
-    if is_focused then
-        -- Handle Backspace
-        if _G.raylib.IsKeyPressed(259) then -- KEY_BACKSPACE
-            if #text > 0 then
-                text = string.sub(text, 1, -2)
+
+    -- Get signals from kernel
+    local signals = kernel.get_signals(id.id)
+
+    -- Handle focus/blur signals
+    if signals.focus then
+        fsm.step(edit_fsm, "focus", { id = id.id, text = text })
+    elseif signals.blur then
+        fsm.step(edit_fsm, "blur", { id = id.id })
+    end
+
+    -- Handle text input when in editing state
+    if edit_fsm.state == "editing" then
+        -- Handle Backspace (use kernel)
+        if kernel.is_key_pressed(kernel.Key.BACKSPACE) then
+            fsm.step(edit_fsm, "key_backspace", { id = id.id })
+        end
+
+        -- Handle Enter (use kernel)
+        if kernel.is_key_pressed(kernel.Key.ENTER) then
+            fsm.step(edit_fsm, "key_enter", { id = id.id })
+        end
+
+        -- Handle Escape (use kernel)
+        if kernel.is_key_pressed(kernel.Key.ESCAPE) then
+            fsm.step(edit_fsm, "key_esc", { id = id.id })
+        end
+
+        -- Handle Char Input (use kernel)
+        local chars = kernel.get_chars_pressed()
+        for _, char in ipairs(chars) do
+            if char >= 32 and char <= 125 then -- Printable ASCII
+                fsm.step(edit_fsm, "text_input", { id = id.id, char = string.char(char) })
             end
         end
-        
-        -- Handle Char Input
-        while true do
-            local key = _G.raylib.GetCharPressed()
-            if key == 0 then break end
-            if key >= 32 and key <= 125 then -- Printable ASCII
-                 text = text .. string.char(key)
-            end
-        end
+
+        -- Use text from FSM state
+        text = edit_fsm.data.text or text
     end
-    
+
+    -- Handle commit/revert transitions and reset to idle
+    if edit_fsm.state == "committed" or edit_fsm.state == "reverted" then
+        if edit_fsm.data.committed then
+            text = edit_fsm.data.text or text
+        elseif edit_fsm.data.reverted then
+            text = edit_fsm.data.original_text or text
+        end
+        fsm.step(edit_fsm, "frame", { id = id.id })
+    end
+
+    local is_focused = kernel.is_focused(id.id) or edit_fsm.state == "editing"
+
     local display_text = text
     if #text == 0 and not is_focused then
         display_text = hint
     end
-    
-    local text_color = (text and #text > 0) and theme.visuals.colors.fg_stroke.text.primary 
+
+    local text_color = (text and #text > 0) and theme.visuals.colors.fg_stroke.text.primary
                        or theme.visuals.colors.fg_stroke.text.disabled
-                       
+
     local border_color = is_focused and theme.selection.stroke.color or theme.visuals.colors.fg_stroke.border
 
     llay.Element({
@@ -65,7 +100,7 @@ function M.text_edit(text, options)
             fontSize = theme.text_styles.body.size
         })
     end)
-    
+
     return text
 end
 

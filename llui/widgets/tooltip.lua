@@ -1,27 +1,34 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
-local interact = require("llui.interact")
 local atoms = require("llui.widgets.atoms")
+local kernel = require("llui.kernel")
 
 local M = {}
 
 function M.tooltip(text, options)
     options = options or {}
-    local last = interact.get_last_response()
-    if not last or not last.hovered then return end
-    
-    local mp = _G.raylib.GetMousePosition()
+
+    -- Get the hot (hovered) element from kernel
+    local hot_id = kernel.hot_id
+    if not hot_id then return end
+
+    -- Get element data to check if it has a tooltip
+    local data = llay._core.get_element_data(hot_id)
+    if not data or not data.found then return end
+
+    -- Use kernel for mouse position (backend-agnostic)
+    local mp = kernel.pointer_pos()
     local radius = theme.visuals.corner_radius.small
 
     llay.Element({
-        id = llay.ID("tooltip_" .. (last.id or "unknown")),
+        id = llay.ID("tooltip_" .. hot_id),
         layout = {
             sizing = { width = "FIT", height = "FIT" },
             padding = { 6, 4, 6, 4 }
         },
         floating = {
             attachTo = llay.FloatingAttachToElement.ROOT,
-            zIndex = 200, -- Above most things
+            zIndex = 200,
             offset = { x = mp.x + 12, y = mp.y + 12 }
         }
     }, function()
@@ -44,4 +51,3 @@ function M.tooltip(text, options)
 end
 
 return M
-

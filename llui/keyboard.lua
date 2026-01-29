@@ -1,5 +1,5 @@
 local raylib = _G.raylib
-local interact = require("llui.interact")
+local kernel = require("llui.kernel")
 
 local M = {}
 
@@ -34,14 +34,14 @@ M.Key = {
 function M.update()
     _keys_pressed = {}
     _text_input = ""
-    
+
     -- Check for key presses
     for key_name, key_code in pairs(M.Key) do
         if raylib.IsKeyPressed(key_code) then
             _keys_pressed[key_code] = true
         end
     end
-    
+
     -- Handle Tab navigation
     if raylib.IsKeyPressed(M.Key.TAB) then
         -- Shift+Tab goes backward
@@ -51,10 +51,10 @@ function M.update()
             M.next_focus()
         end
     end
-    
+
     -- Escape to blur
     if raylib.IsKeyPressed(M.Key.ESCAPE) then
-        interact.blur()
+        kernel.clear_focus()
     end
 end
 
@@ -82,18 +82,18 @@ end
 function M.next_focus()
     -- TODO: Implement focus order traversal
     -- For now, just blur
-    interact.blur()
+    kernel.clear_focus()
 end
 
 function M.prev_focus()
     -- TODO: Implement reverse focus order traversal
     -- For now, just blur
-    interact.blur()
+    kernel.clear_focus()
 end
 
 -- Route keyboard event to focused element
 function M.route_to_focused(event)
-    local focused_id = interact.get_focused()
+    local focused_id = kernel.get_focused()
     if focused_id then
         -- Return the focused element ID and the event
         return focused_id, event

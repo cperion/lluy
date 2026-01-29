@@ -1,20 +1,38 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
-local interact = require("llui.interact")
 local memory = require("llui.memory")
 local M_sel = require("llui.widgets.selectable")
 local atoms = require("llui.widgets.atoms")
+local fsm = require("llui.fsm")
+local kernel = require("llui.kernel")
+local pointer_intent = require("llui.behaviors.pointer_intent")
+local menu_structure = require("llui.behaviors.menu_structure")
 
 local M = {}
 
 function M.combo_box(label, current_value, options_list, options)
     options = options or {}
     local id = id_sys.get("combo", label, options.id)
-    
-    local is_open = memory.get_state(id.id, false)
+
     local width = options.width or 120
-    
+
+    -- Get or create menu FSM for open/close state
+    local fsm_key = id.id .. "_menu_fsm"
+    local menu_fsm = memory.get_state(fsm_key)
+    if not menu_fsm then
+        menu_fsm = fsm.create(menu_structure)
+        memory.set_state(fsm_key, menu_fsm)
+    end
+
+    -- Get or create trigger FSM for button interaction
+    local trigger_fsm_key = id.id .. "_trigger_fsm"
+    local trigger_fsm = memory.get_state(trigger_fsm_key)
+    if not trigger_fsm then
+        trigger_fsm = fsm.create(pointer_intent)
+        memory.set_state(trigger_fsm_key, trigger_fsm)
+    end
+
     local trigger_rect = {x=0, y=0, width=0, height=0}
 
     llay.Element({
@@ -28,17 +46,45 @@ function M.combo_box(label, current_value, options_list, options)
         if label and label ~= "" then
             llay.Text(label, { fontSize = theme.text_styles.body.size, color = theme.visuals.colors.fg_stroke.text.primary })
         end
-        
+
         -- Trigger Box
         local trigger_id = llay.ID_LOCAL("trigger")
-        local resp = interact.response(trigger_id.id, { id = trigger_id })
-        trigger_rect = resp.rect
-        
-        -- Use new interact state with open flag
-        local visuals = theme.interact(resp, { open = is_open })
-        
+
+        -- Feed signals to trigger FSM
+        local signals = kernel.get_signals(trigger_id.id)
+        for sig, _ in pairs(signals) do
+            fsm.step(trigger_fsm, sig, { id = trigger_id.id })
+        end
+
+        -- Get element rect for popup positioning
+        local data = llay._core.get_element_data(trigger_id.id)
+        if data and data.boundingBox then
+            trigger_rect = data.boundingBox
+        end
+
+        -- Toggle menu on click
+        if trigger_fsm.data.clicked then
+            trigger_fsm.data.clicked = false
+            if menu_fsm.state == "closed" then
+                fsm.step(menu_fsm, "press", { id = id.id })
+            else
+                fsm.step(menu_fsm, "press", { id = id.id })
+            end
+        end
+
+        -- Determine visual state
+        local visual_state = "inactive"
+        if trigger_fsm.state == "hot" then visual_state = "hovered"
+        elseif trigger_fsm.state == "active" then visual_state = "active" end
+
+        local is_open = (menu_fsm.state == "open")
+        if is_open then visual_state = "open" end
+
+        local visuals = theme.visuals_for_state(visual_state)
+        local focused = kernel.is_focused(trigger_id.id)
+
         -- Focus border color
-        local border_color = resp.focused and theme.selection.stroke.color or visuals.bg_stroke.color
+        local border_color = focused and theme.selection.stroke.color or visuals.bg_stroke.color
 
         llay.Element({
             id = trigger_id,
@@ -46,7 +92,7 @@ function M.combo_box(label, current_value, options_list, options)
             cornerRadius = visuals.corner_radius,
             border = { width = visuals.bg_stroke.width, color = border_color },
             layout = {
-                sizing = { width = width, height = 24 }, -- Explicit height for atom-like feel
+                sizing = { width = width, height = 24 },
                 layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
                 padding = { 8, 0, 8, 0 },
                 childAlignment = { y = llay.AlignY.CENTER },
@@ -56,34 +102,49 @@ function M.combo_box(label, current_value, options_list, options)
             -- Value
             llay.Element({ layout = { sizing = { width = "GROW", height = "FIT" } } }, function()
                  local txt = current_value and tostring(current_value) or "Select..."
-                 llay.Text(txt, { 
-                    fontSize = theme.text_styles.body.size, 
+                 llay.Text(txt, {
+                    fontSize = theme.text_styles.body.size,
                     color = visuals.fg_stroke.color
                 })
             end)
-            
+
             -- Arrow
             llay.Custom({
                 id = llay.ID_LOCAL("arrow"),
                 layout = { sizing = { width = 10, height = 10 } }
             }, function(rect, painter)
                 atoms.arrow(
-                    {x=rect.x+rect.width/2, y=rect.y+rect.height/2}, 
-                    8, 
-                    "down", 
-                    visuals.fg_stroke.color, 
+                    {x=rect.x+rect.width/2, y=rect.y+rect.height/2},
+                    8,
+                    "down",
+                    visuals.fg_stroke.color,
                     painter
                 )
             end)
         end)
-        
-        -- Toggle open on click or Enter/Space when focused
-        if resp.clicked or (resp.focused and (_G.raylib.IsKeyPressed(_G.raylib.KEY_ENTER) or _G.raylib.IsKeyPressed(_G.raylib.KEY_SPACE))) then
-             memory.set_state(id.id, not is_open)
+
+        -- Handle focus and keyboard
+        if trigger_fsm.data.clicked and options.focusable ~= false then
+            kernel.set_focus(trigger_id.id)
+            focused = true
         end
-        
-        -- Keyboard navigation when open
-        if is_open and resp.focused then
+
+        -- Toggle open on Enter/Space when focused (use kernel)
+        if focused and (kernel.is_key_pressed(kernel.Key.ENTER) or kernel.is_key_pressed(kernel.Key.SPACE)) then
+            if menu_fsm.state == "closed" then
+                fsm.step(menu_fsm, "press", { id = id.id })
+            else
+                fsm.step(menu_fsm, "press", { id = id.id })
+            end
+        end
+
+        -- Handle escape to close (use kernel)
+        if is_open and kernel.is_key_pressed(kernel.Key.ESCAPE) then
+            fsm.step(menu_fsm, "key_esc", { id = id.id })
+        end
+
+        -- Keyboard navigation when open (use kernel)
+        if is_open and focused then
             local current_idx = 0
             for i, opt in ipairs(options_list) do
                 if opt == current_value then
@@ -91,23 +152,21 @@ function M.combo_box(label, current_value, options_list, options)
                     break
                 end
             end
-            
-            if _G.raylib.IsKeyPressed(_G.raylib.KEY_DOWN) or _G.raylib.IsKeyPressed(_G.raylib.KEY_RIGHT) then
+
+            if kernel.is_key_pressed(kernel.Key.DOWN) or kernel.is_key_pressed(kernel.Key.RIGHT) then
                 current_idx = current_idx + 1
                 if current_idx > #options_list then current_idx = 1 end
                 current_value = options_list[current_idx]
-            elseif _G.raylib.IsKeyPressed(_G.raylib.KEY_UP) or _G.raylib.IsKeyPressed(_G.raylib.KEY_LEFT) then
+            elseif kernel.is_key_pressed(kernel.Key.UP) or kernel.is_key_pressed(kernel.Key.LEFT) then
                 current_idx = current_idx - 1
                 if current_idx < 1 then current_idx = #options_list end
                 current_value = options_list[current_idx]
-            elseif _G.raylib.IsKeyPressed(_G.raylib.KEY_ESCAPE) then
-                memory.set_state(id.id, false)
             end
         end
     end)
-    
-    -- Only show popup if trigger_rect is valid (avoid 0,0 issue)
-    if is_open and trigger_rect.width > 0 then
+
+    -- Only show popup if trigger_rect is valid
+    if menu_fsm.state == "open" and trigger_rect.width > 0 then
          local r = trigger_rect
          local pos_x = r.x
          local pos_y = r.y + r.height
@@ -123,7 +182,7 @@ function M.combo_box(label, current_value, options_list, options)
              floating = {
                  attachTo = llay.FloatingAttachToElement.ROOT,
                  zIndex = 100,
-                 offset = { x = pos_x, y = pos_y + 2 } -- Position below trigger with slight gap
+                 offset = { x = pos_x, y = pos_y + 2 }
              }
          }, function()
              llay.Custom({
@@ -136,12 +195,12 @@ function M.combo_box(label, current_value, options_list, options)
              for _, opt in ipairs(options_list) do
                  if M_sel.selectable(opt, opt == current_value, { id = id.id .. "_opt_" .. opt }) then
                      current_value = opt
-                     memory.set_state(id.id, false)
+                     fsm.step(menu_fsm, "select_item", { id = id.id, item = opt })
                  end
              end
          end)
     end
-    
+
     return current_value
 end
 
