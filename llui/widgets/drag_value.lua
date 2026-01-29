@@ -1,7 +1,6 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
-local atoms = require("llui.widgets.atoms")
 local fsm = require("llui.fsm")
 local memory = require("llui.memory")
 local kernel = require("llui.kernel")
@@ -12,36 +11,29 @@ local M = {}
 function M.drag_value(value, speed, min, max, options)
     options = options or {}
     local id = id_sys.get("drag", nil, options.id)
+    local id_num = id_sys.to_number(id)
     speed = speed or 1.0
 
     -- Get or create drag FSM
-    local fsm_key = id.id .. "_drag_fsm"
+    local fsm_key = id_num .. "_drag_fsm"
     local drag_fsm = memory.get_state(fsm_key)
     if not drag_fsm then
         drag_fsm = fsm.create(continuous_drag)
         memory.set_state(fsm_key, drag_fsm)
     end
 
-    -- Feed signals to drag FSM
-    local signals = kernel.get_signals(id.id)
-    for sig, _ in pairs(signals) do
-        fsm.step(drag_fsm, sig, { id = id.id })
-    end
-
     -- Determine visual state
     local visual_state = "inactive"
     if drag_fsm.state == "dragging" then
         visual_state = "active"
-    elseif signals.hover then
-        visual_state = "hovered"
     end
 
     local visuals = theme.visuals_for_state(visual_state)
-    local focused = kernel.is_focused(id.id)
+    local focused = kernel.is_focused(id_num)
 
     -- Focus border color
     local border_color = focused and theme.selection.stroke.color or
-                         ((drag_fsm.state == "dragging" or signals.hover) and theme.visuals.colors.midnight or theme.visuals.colors.fg_stroke.border)
+                         ((drag_fsm.state == "dragging") and theme.visuals.colors.midnight or theme.visuals.colors.fg_stroke.border)
 
     llay.Element({
         id = id,
@@ -63,7 +55,19 @@ function M.drag_value(value, speed, min, max, options)
         })
     end)
 
-    -- Handle drag to update value (use kernel for delta)
+    -- NOW pump signals to FSM (after element exists)
+    local signals = kernel.get_signals(id_num)
+    for sig, _ in pairs(signals) do
+        fsm.step(drag_fsm, sig, { id = id_num })
+    end
+
+    -- Handle hover state
+    if signals.hover and drag_fsm.state ~= "dragging" then
+        visual_state = "hovered"
+        visuals = theme.visuals_for_state(visual_state)
+    end
+
+    -- Handle drag to update value
     if drag_fsm.state == "dragging" then
         local delta = drag_fsm.data.delta or kernel.pointer_delta()
         value = value + (delta.x * speed * 0.1)
@@ -72,7 +76,7 @@ function M.drag_value(value, speed, min, max, options)
         end
     end
 
-    -- Keyboard adjustment when focused (use kernel)
+    -- Keyboard adjustment when focused
     if focused then
         local step = speed or 1.0
         if kernel.is_key_pressed(kernel.Key.LEFT) or kernel.is_key_pressed(kernel.Key.DOWN) then
@@ -85,6 +89,7 @@ function M.drag_value(value, speed, min, max, options)
         end
     end
 
+    kernel.set_last_item(id_num)
     return value
 end
 

@@ -7,6 +7,7 @@ local fsm = require("llui.fsm")
 local kernel = require("llui.kernel")
 local window_manager = require("llui.behaviors.window_manager")
 local pointer_intent = require("llui.behaviors.pointer_intent")
+local scrollbar = require("llui.widgets.scrollbar")
 
 local M = {}
 
@@ -80,13 +81,14 @@ end
 function M.window(title, options, children_fn)
     options = options or {}
     local id = id_sys.get("window", title, options.id)
+    local key_base = options.id or tostring(id.id)
 
     -- Check if window is closed
-    local is_open_key = id.id .. "_open"
+    local is_open_key = key_base .. "_open"
     local is_open = memory.get_state(is_open_key, true)
 
     -- Check if window is collapsed/minimized
-    local is_collapsed_key = id.id .. "_collapsed"
+    local is_collapsed_key = key_base .. "_collapsed"
     local is_collapsed = memory.get_state(is_collapsed_key, false)
 
     -- Allow external control via options.open
@@ -100,25 +102,26 @@ function M.window(title, options, children_fn)
         return is_open, is_collapsed
     end
 
-    -- Use capture semantics for "frontness"
-    local capture = llay.get_capture()
-    local is_front = (capture == id.id)
-
     -- Get or create window FSM instance
-    local fsm_key = id.id .. "_window_fsm"
+    local fsm_key = key_base .. "_window_fsm"
     local win_fsm = memory.get_state(fsm_key)
     if not win_fsm then
         win_fsm = fsm.create(window_manager)
-        win_fsm.data.pos = options.default_pos or { x = 100, y = 100 }
-        win_fsm.data.size = options.size or { width = 300, height = 200 }
+        win_fsm.data.z_index = options.z_index or 50
         memory.set_state(fsm_key, win_fsm)
     end
+
+    -- Externalized state so demos can drive/reset it easily via memory keys
+    local pos_key = key_base .. "_pos"
+    local size_key = key_base .. "_size"
+    win_fsm.data.pos = memory.get_state(pos_key, win_fsm.data.pos or options.default_pos or { x = 100, y = 100 })
+    win_fsm.data.size = memory.get_state(size_key, win_fsm.data.size or options.size or { width = 300, height = 200 })
 
     -- Floating Logic with z-index based on capture state
     local floating_props = nil
     if options.floating then
         local pos = win_fsm.data.pos
-        local final_z = is_front and 1 or options.z_index or 50
+        local final_z = win_fsm.data.z_index or options.z_index or 50
 
         floating_props = {
             attachTo = llay.FloatingAttachToElement.ROOT,
@@ -145,18 +148,18 @@ function M.window(title, options, children_fn)
         floating = floating_props
     }, function()
         -- Title Bar
-        local tb_id = llay.ID(id.id .. "_titlebar")
+        local tb_id = llay.ID(key_base .. "_titlebar")
 
         -- Check titlebar signals for FSM
         local tb_signals = kernel.get_signals(tb_id.id)
 
         -- Convert titlebar press to window-specific signal
-        if tb_signals.press then
+        if tb_signals.press and kernel.hot_id == tb_id.id then
             fsm.step(win_fsm, "title_press", { id = id.id })
         end
 
         -- Feed drag signals to FSM when in moving state
-        if win_fsm.state == "moving" then
+        if win_fsm.state == "moving" or win_fsm.state == "resizing" then
             local signals = kernel.get_signals(id.id)
             for sig, _ in pairs(signals) do
                 if sig == "drag" then
@@ -191,7 +194,7 @@ function M.window(title, options, children_fn)
 
             -- Collapse/Minimize button
             if options.collapsible ~= false then
-                if window_button("_collapse", id.id, is_collapsed and "▾" or "▴") then
+                if window_button("_collapse", key_base, is_collapsed and "▾" or "▴") then
                     is_collapsed = not is_collapsed
                     memory.set_state(is_collapsed_key, is_collapsed)
                 end
@@ -199,7 +202,7 @@ function M.window(title, options, children_fn)
 
             -- Close button
             if options.closable ~= false then
-                if window_button("_close", id.id, "×") then
+                if window_button("_close", key_base, "×") then
                     memory.set_state(is_open_key, false)
                     is_open = false
                 end
@@ -229,22 +232,39 @@ function M.scroll_area(options, children_fn)
     local width = options.width or "GROW"
     local height = options.height or "GROW"
 
-    -- Get scroll offset from llay core
-    local scroll_offset = llay._core.get_scroll_offset and llay._core.get_scroll_offset() or { x = 0, y = 0 }
+    local scroll_offset = llay.get_scroll_offset_for and llay.get_scroll_offset_for(id.id) or { x = 0, y = 0 }
+    local show_scrollbar = (options.scrollbar ~= false)
+    local sb_width = options.scrollbar_width or 12
 
     llay.Element({
-        id = id,
         layout = {
             sizing = { width = width, height = height },
-            layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
-            childGap = theme.spacing.item_spacing.medium
+            layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
+            childGap = 0,
         },
-        clip = {
-            vertical = true,
-            horizontal = options.horizontal or false,
-            childOffset = scroll_offset
-        }
-    }, children_fn)
+    }, function()
+        llay.Element({
+            id = id,
+            layout = {
+                sizing = { width = "GROW", height = "GROW" },
+                layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
+                childGap = theme.spacing.item_spacing.medium,
+            },
+            clip = {
+                vertical = true,
+                horizontal = options.horizontal or false,
+                childOffset = scroll_offset,
+            },
+        }, children_fn)
+
+        if show_scrollbar then
+            scrollbar.v_scrollbar(id.id, {
+                id_base = options.id or ("scroll_area_" .. id.id),
+                width = sb_width,
+                always_show = options.always_show_scrollbar,
+            })
+        end
+    end)
 end
 
 return M

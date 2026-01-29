@@ -5,15 +5,33 @@ local kernel = require("llui.kernel")
 
 local M = {}
 
+local function to_element_id(id_variant)
+    if not id_variant then return nil end
+    local t = type(id_variant)
+    if t == "number" then
+        return id_variant
+    end
+    if t == "string" then
+        return llay.ID(id_variant).id
+    end
+    if (t == "table" or t == "cdata") and id_variant.id then
+        return id_variant.id
+    end
+    return nil
+end
+
 function M.tooltip(text, options)
     options = options or {}
 
-    -- Get the hot (hovered) element from kernel
-    local hot_id = kernel.hot_id
-    if not hot_id then return end
+    local target_id = to_element_id(options.for_id or options.target or kernel.get_last_item())
+    if not target_id then return end
+
+    if not kernel.has_signal(target_id, "hover") then
+        return
+    end
 
     -- Get element data to check if it has a tooltip
-    local data = llay._core.get_element_data(hot_id)
+    local data = llay._core.get_element_data(target_id)
     if not data or not data.found then return end
 
     -- Use kernel for mouse position (backend-agnostic)
@@ -21,7 +39,7 @@ function M.tooltip(text, options)
     local radius = theme.visuals.corner_radius.small
 
     llay.Element({
-        id = llay.ID("tooltip_" .. hot_id),
+        id = llay.ID("tooltip_" .. target_id),
         layout = {
             sizing = { width = "FIT", height = "FIT" },
             padding = { 6, 4, 6, 4 }

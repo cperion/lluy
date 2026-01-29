@@ -17,6 +17,14 @@ local function to_rect(rect)
     return _int_rect_cache
 end
 
+local function to_pixel_rect(rect)
+    _int_rect_cache.x = math.floor((rect.x or 0) + 0.5)
+    _int_rect_cache.y = math.floor((rect.y or 0) + 0.5)
+    _int_rect_cache.width = math.max(0, math.floor((rect.width or 0) + 0.5))
+    _int_rect_cache.height = math.max(0, math.floor((rect.height or 0) + 0.5))
+    return _int_rect_cache
+end
+
 function M.set_font(font_path, base_size)
     if font_path and raylib.FileExists(font_path) then
         local size = base_size or 32
@@ -67,7 +75,7 @@ function M.rect(rect, color, radius)
 end
 
 function M.border(rect, width, color, radius)
-    local r = to_rect(rect)
+    local r = to_pixel_rect(rect)
     local col = to_rl(color)
     
     if radius and radius > 0 then

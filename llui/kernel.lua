@@ -9,6 +9,7 @@ local M = {}
 M.hot_id = nil
 M.active_id = nil
 M.focus_id = nil
+M.last_item_id = nil
 M.signals = {} -- Map of ID -> {signal_name = true}
 
 -- Current input state (abstracted from backend)
@@ -49,6 +50,7 @@ end
 
 function M.update(pointer_pos, pointer_delta, is_down, keys_pressed, keys_down, chars_pressed)
     M.signals = {}
+    M.last_item_id = nil
 
     -- Store current input state
     _pointer_pos = pointer_pos or { x = 0, y = 0 }
@@ -106,7 +108,7 @@ function M.update(pointer_pos, pointer_delta, is_down, keys_pressed, keys_down, 
         add_sig(active, "hold")
         if dragging then add_sig(active, "drag") end
         if released then
-            if active == hit_id then
+            if llay.pointer_over(active) then
                 add_sig(active, "release_inside")
             else
                 add_sig(active, "release_outside")
@@ -129,6 +131,14 @@ function M.update(pointer_pos, pointer_delta, is_down, keys_pressed, keys_down, 
 
     -- Update previous state
     _prev_down = is_down
+end
+
+function M.set_last_item(id)
+    M.last_item_id = id
+end
+
+function M.get_last_item()
+    return M.last_item_id
 end
 
 -- Input state accessors (backend-agnostic API)

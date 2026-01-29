@@ -16,6 +16,8 @@ return {
             on = {
                 drag = { to = "dragging", do_ = "update_pos" },
                 release = { to = "idle", do_ = "stop_drag" },
+                release_inside = { to = "idle", do_ = "stop_drag" },
+                release_outside = { to = "idle", do_ = "stop_drag" },
                 cancel = { to = "idle", do_ = "stop_drag" }
             }
         }

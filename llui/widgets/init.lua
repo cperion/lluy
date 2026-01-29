@@ -28,5 +28,6 @@ load_widget("drag_value")
 load_widget("tooltip")
 load_widget("selectable")
 load_widget("collapsing_header")
+load_widget("scrollbar")
 
 return M

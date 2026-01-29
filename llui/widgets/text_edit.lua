@@ -1,20 +1,23 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
-local fsm = require("llui.fsm")
-local memory = require("llui.memory")
-local kernel = require("llui.kernel")
+local Component = require("llui.component")
 local text_edit_fsm = require("llui.behaviors.text_edit")
+local memory = require("llui.memory")
+local fsm = require("llui.fsm")
+local kernel = require("llui.kernel")
 
+-- TextEdit uses a custom FSM, so we need a slightly different approach
 local M = {}
 
 function M.text_edit(text, options)
     options = options or {}
     local id = id_sys.get("text_edit", nil, options.id)
+    local id_num = id_sys.to_number(id)
     local hint = options.hint or ""
 
     -- Get or create TextEdit FSM instance
-    local fsm_key = id.id .. "_text_fsm"
+    local fsm_key = id_num .. "_text_fsm"
     local edit_fsm = memory.get_state(fsm_key)
     if not edit_fsm then
         edit_fsm = fsm.create(text_edit_fsm)
@@ -22,41 +25,36 @@ function M.text_edit(text, options)
     end
 
     -- Get signals from kernel
-    local signals = kernel.get_signals(id.id)
+    local signals = kernel.get_signals(id_num)
 
     -- Handle focus/blur signals
     if signals.focus then
-        fsm.step(edit_fsm, "focus", { id = id.id, text = text })
+        fsm.step(edit_fsm, "focus", { id = id_num, text = text })
     elseif signals.blur then
-        fsm.step(edit_fsm, "blur", { id = id.id })
+        fsm.step(edit_fsm, "blur", { id = id_num })
     end
 
     -- Handle text input when in editing state
     if edit_fsm.state == "editing" then
-        -- Handle Backspace (use kernel)
         if kernel.is_key_pressed(kernel.Key.BACKSPACE) then
-            fsm.step(edit_fsm, "key_backspace", { id = id.id })
+            fsm.step(edit_fsm, "key_backspace", { id = id_num })
         end
 
-        -- Handle Enter (use kernel)
         if kernel.is_key_pressed(kernel.Key.ENTER) then
-            fsm.step(edit_fsm, "key_enter", { id = id.id })
+            fsm.step(edit_fsm, "key_enter", { id = id_num })
         end
 
-        -- Handle Escape (use kernel)
         if kernel.is_key_pressed(kernel.Key.ESCAPE) then
-            fsm.step(edit_fsm, "key_esc", { id = id.id })
+            fsm.step(edit_fsm, "key_esc", { id = id_num })
         end
 
-        -- Handle Char Input (use kernel)
         local chars = kernel.get_chars_pressed()
         for _, char in ipairs(chars) do
             if char >= 32 and char <= 125 then -- Printable ASCII
-                fsm.step(edit_fsm, "text_input", { id = id.id, char = string.char(char) })
+                fsm.step(edit_fsm, "text_input", { id = id_num, char = string.char(char) })
             end
         end
 
-        -- Use text from FSM state
         text = edit_fsm.data.text or text
     end
 
@@ -67,10 +65,10 @@ function M.text_edit(text, options)
         elseif edit_fsm.data.reverted then
             text = edit_fsm.data.original_text or text
         end
-        fsm.step(edit_fsm, "frame", { id = id.id })
+        fsm.step(edit_fsm, "frame", { id = id_num })
     end
 
-    local is_focused = kernel.is_focused(id.id) or edit_fsm.state == "editing"
+    local is_focused = kernel.is_focused(id_num) or edit_fsm.state == "editing"
 
     local display_text = text
     if #text == 0 and not is_focused then
@@ -101,6 +99,7 @@ function M.text_edit(text, options)
         })
     end)
 
+    kernel.set_last_item(id_num)
     return text
 end
 

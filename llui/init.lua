@@ -72,6 +72,10 @@ function M.begin_frame()
         table.insert(chars_pressed, char)
     end
 
+    -- Update core pointer state first so kernel hit-testing sees current pointerOverIds
+    -- (still based on previous frame geometry, which is correct for immediate-mode UIs)
+    llay.set_pointer_state(mp.x, mp.y, down)
+
     -- Update Interaction Kernel with all input state
     kernel.update(
         { x = mp.x, y = mp.y },
@@ -84,9 +88,6 @@ function M.begin_frame()
 
     -- Update previous mouse position
     _prev_mouse_pos = { x = mp.x, y = mp.y }
-
-    -- Single call to update core pointer state (handles capture internally)
-    llay.set_pointer_state(mp.x, mp.y, down)
 
     -- Update scroll containers - uses internal capture state from llay core
     -- Only the captured or topmost scroll container receives wheel events

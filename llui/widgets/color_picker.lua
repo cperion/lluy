@@ -1,38 +1,19 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
-local id_sys = require("llui.id")
-local atoms = require("llui.widgets.atoms")
-local fsm = require("llui.fsm")
-local memory = require("llui.memory")
-local kernel = require("llui.kernel")
+local Component = require("llui.component")
 local pointer_intent = require("llui.behaviors.pointer_intent")
+local atoms = require("llui.widgets.atoms")
 
-local M = {}
+-- Define the ColorPicker Component
+local ColorPicker = Component.create("color_picker", pointer_intent)
 
-function M.color_picker(color, options)
-    options = options or {}
-    local id = id_sys.get("color_picker", nil, options.id)
-    local size = options.size or 20
-
-    -- Get or create FSM
-    local fsm_key = id.id .. "_fsm"
-    local inst = memory.get_state(fsm_key)
-    if not inst then
-        inst = fsm.create(pointer_intent)
-        memory.set_state(fsm_key, inst)
-    end
-
-    -- Feed kernel signals to FSM
-    local signals = kernel.get_signals(id.id)
-    for sig, _ in pairs(signals) do
-        fsm.step(inst, sig, { id = id.id })
-    end
-
-    -- Determine visual state
-    local hovered = (inst.state == "hot" or inst.state == "active")
+function ColorPicker.render_impl(ctx)
+    local color = ctx.options.color
+    local size = ctx.options.size or 20
+    local hovered = (ctx.state == "hot" or ctx.state == "active")
 
     llay.Custom({
-        id = id,
+        id = ctx.id,
         layout = { sizing = { width = size, height = size } }
     }, function(rect, painter)
         -- Checkerboard background (simulated)
@@ -46,15 +27,17 @@ function M.color_picker(color, options)
         painter.border(rect, 1, border_col)
     end)
 
-    -- Check for click
-    local clicked = inst.data.clicked == true
-    if clicked then
-        inst.data.clicked = false
-        -- Placeholder for picking logic
+    if ctx.clicked then
         return color, true
     end
 
     return color, false
 end
 
+local M = {}
+function M.color_picker(color, options)
+    options = options or {}
+    options.color = color
+    return ColorPicker:render(nil, options)
+end
 return M
