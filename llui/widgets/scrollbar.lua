@@ -1,10 +1,10 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
-local Component = require("llui.component")
 local atoms = require("llui.widgets.atoms")
 local memory = require("llui.memory")
 local kernel = require("llui.kernel")
+local scroll = require("llui.scroll")
 
 local M = {}
 
@@ -28,14 +28,18 @@ function M.v_scrollbar(scroll_id, options)
     local sid = to_element_id(scroll_id)
     if not sid then return end
 
-    local info = llay.get_scroll_info_for and llay.get_scroll_info_for(sid) or nil
-    if not info or not info.found or not info.clip or not info.clip.vertical then
-        return
-    end
-
-    local viewport_h = info.viewport and info.viewport.height or 0
-    local content_h = info.contentSize and info.contentSize.height or 0
-    local scroll_y = info.scrollPosition and info.scrollPosition.y or 0
+    -- Get scroll info from llui.scroll
+    local content_size_key = sid .. "_scroll_content_size"
+    local content_size = memory.get_state(content_size_key, { width = 0, height = 0 })
+    
+    -- Get viewport rect from previous frame
+    local viewport_rect = llay.get_rect(sid)
+    local viewport_h = viewport_rect.found and viewport_rect.height or 0
+    local viewport_w = viewport_rect.found and viewport_rect.width or 0
+    
+    local content_h = content_size.height or 0
+    local scroll_info = scroll.get_info(sid, content_size, { width = viewport_w, height = viewport_h })
+    local scroll_y = scroll_info.offset.y
 
     local overflow = content_h - viewport_h
     if overflow <= 0 and options.always_show ~= true then
@@ -120,13 +124,13 @@ function M.v_scrollbar(scroll_id, options)
     -- Track click paging (only when not dragging thumb)
     if not drag.dragging and kernel.pressed(track_id_num) then
         local mp = kernel.pointer_pos()
-        local local_y = mp.y - (info.boundingBox and info.boundingBox.y or 0)
+        local local_y = mp.y - (viewport_rect.found and viewport_rect.y or 0)
         if local_y < thumb_y then
             scroll_y = scroll_y + viewport_h
         else
             scroll_y = scroll_y - viewport_h
         end
-        llay.set_scroll_offset_for(sid, 0, scroll_y)
+        scroll.set_offset(sid, 0, scroll_y, content_size, { width = viewport_w, height = viewport_h })
     end
 
     -- Apply thumb drag
@@ -140,7 +144,7 @@ function M.v_scrollbar(scroll_id, options)
         if new_thumb_y > thumb_range then new_thumb_y = thumb_range end
         local new_norm = new_thumb_y / thumb_range
         local new_scroll_y = -new_norm * scroll_range
-        llay.set_scroll_offset_for(sid, 0, new_scroll_y)
+        scroll.set_offset(sid, 0, new_scroll_y, content_size, { width = viewport_w, height = viewport_h })
     end
 
     kernel.set_last_item(track_id_num)

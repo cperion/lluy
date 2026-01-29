@@ -5,6 +5,7 @@ local id_sys = require("llui.id")
 local memory = require("llui.memory")
 local keyboard = require("llui.keyboard")
 local kernel = require("llui.kernel")
+local scroll = require("llui.scroll")
 local raylib = _G.raylib
 
 local M = {}
@@ -12,6 +13,7 @@ local M = {}
 -- Export modules
 M.keyboard = keyboard
 M.kernel = kernel
+M.scroll = scroll
 
 -- Previous mouse position for delta calculation
 local _prev_mouse_pos = { x = 0, y = 0 }
@@ -81,6 +83,7 @@ function M.begin_frame()
         { x = mp.x, y = mp.y },
         delta,
         down,
+        { x = 0, y = wheel },
         keys_pressed,
         keys_down,
         chars_pressed
@@ -89,10 +92,8 @@ function M.begin_frame()
     -- Update previous mouse position
     _prev_mouse_pos = { x = mp.x, y = mp.y }
 
-    -- Update scroll containers - uses internal capture state from llay core
-    -- Only the captured or topmost scroll container receives wheel events
-    local wheel_delta = llay.get_capture() and 0 or (wheel * 20)
-    llay.update_scroll_containers(true, 0, wheel_delta, dt)
+    -- Begin scroll frame (llui-managed scroll state)
+    scroll.begin_frame()
 
     llay.set_dimensions(raylib.GetScreenWidth(), raylib.GetScreenHeight())
 

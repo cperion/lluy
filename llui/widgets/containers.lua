@@ -4,6 +4,7 @@ local id_sys = require("llui.id")
 local memory = require("llui.memory")
 local kernel = require("llui.kernel")
 local scrollbar = require("llui.widgets.scrollbar")
+local scroll = require("llui.scroll")
 
 local M = {}
 
@@ -215,12 +216,34 @@ end
 function M.scroll_area(options, children_fn)
     options = options or {}
     local id = id_sys.get("scroll_area", nil, options.id)
+    local id_num = id.id
     local width = options.width or "GROW"
     local height = options.height or "GROW"
-
-    local scroll_offset = llay.get_scroll_offset_for and llay.get_scroll_offset_for(id.id) or { x = 0, y = 0 }
     local show_scrollbar = (options.scrollbar ~= false)
     local sb_width = options.scrollbar_width or 12
+
+    -- Get viewport rect from previous frame
+    local viewport_rect = llay.get_rect(id_num)
+    if not viewport_rect.found then
+        viewport_rect = { x = 0, y = 0, width = 0, height = 0 }
+    end
+
+    -- Get content size from previous frame (stored in memory by scroll system)
+    local content_size_key = id_num .. "_scroll_content_size"
+    local content_size = memory.get_state(content_size_key, { width = 0, height = 0 })
+
+    -- Update scroll state with llui.scroll
+    local wheel = kernel.wheel()
+    local scroll_result = scroll.update(id_num, viewport_rect, content_size, {
+        wheel_x = wheel.x,
+        wheel_y = wheel.y
+    })
+    local scroll_offset = scroll_result.offset
+
+    -- Measure content by rendering to a measurement element first
+    -- We need content size to know how much we can scroll
+    -- Store children_fn for measurement
+    local measured_content_size = { width = 0, height = 0 }
 
     llay.Element({
         layout = {
@@ -229,6 +252,19 @@ function M.scroll_area(options, children_fn)
             childGap = 0,
         },
     }, function()
+        -- Measurement pass - render children to get content size
+        llay.Element({
+            id = llay.IDI_LOCAL("measure", 0),
+            layout = {
+                sizing = { width = "GROW", height = "GROW" },
+                layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
+                childGap = theme.spacing.item_spacing.medium,
+            },
+        }, function()
+            children_fn()
+        end)
+
+        -- Actual clipped scroll container
         llay.Element({
             id = id,
             layout = {
@@ -244,13 +280,23 @@ function M.scroll_area(options, children_fn)
         }, children_fn)
 
         if show_scrollbar then
-            scrollbar.v_scrollbar(id.id, {
+            scrollbar.v_scrollbar(id_num, {
                 id_base = options.id or ("scroll_area_" .. id.id),
                 width = sb_width,
                 always_show = options.always_show_scrollbar,
             })
         end
     end)
+
+    -- After layout, we would ideally get content size, but in immediate mode
+    -- we use the previous frame's measurement. For now, update with estimated size.
+    -- A more robust solution would use llay.get_scroll_info_for until fully migrated.
+    if llay.get_scroll_info_for then
+        local info = llay.get_scroll_info_for(id_num)
+        if info and info.found then
+            memory.set_state(content_size_key, info.contentSize)
+        end
+    end
 end
 
 return M

@@ -16,6 +16,7 @@ local _pointer_pos = { x = 0, y = 0 }
 local _pointer_delta = { x = 0, y = 0 }
 local _prev_down = false
 local _curr_down = false
+local _wheel = { x = 0, y = 0 }
 local _keys_pressed = {}
 local _keys_down = {}
 local _chars_pressed = {}
@@ -46,13 +47,14 @@ M.Key = {
     SPACE = 32,
 }
 
-function M.update(pointer_pos, pointer_delta, is_down, keys_pressed, keys_down, chars_pressed)
+function M.update(pointer_pos, pointer_delta, is_down, wheel_delta, keys_pressed, keys_down, chars_pressed)
     M.last_item_id = nil
 
     -- Store current input state
     _pointer_pos = pointer_pos or { x = 0, y = 0 }
     _pointer_delta = pointer_delta or { x = 0, y = 0 }
     _curr_down = is_down or false
+    _wheel = wheel_delta or { x = 0, y = 0 }
     _keys_pressed = keys_pressed or {}
     _keys_down = keys_down or {}
     _chars_pressed = chars_pressed or {}
@@ -130,6 +132,10 @@ function M.pointer_delta()
     return { x = _pointer_delta.x, y = _pointer_delta.y }
 end
 
+function M.wheel()
+    return { x = _wheel.x, y = _wheel.y }
+end
+
 function M.is_key_pressed(key_code)
     return _keys_pressed[key_code] or false
 end
@@ -156,20 +162,11 @@ end
 
 -- Focus management API
 function M.set_focus(id)
-    if M.focus_id and M.focus_id ~= id then
-        add_sig(M.focus_id, "blur")
-    end
     M.focus_id = id
-    if id then
-        add_sig(id, "focus")
-    end
 end
 
 function M.clear_focus()
-    if M.focus_id then
-        add_sig(M.focus_id, "blur")
-        M.focus_id = nil
-    end
+    M.focus_id = nil
 end
 
 function M.is_focused(id)
