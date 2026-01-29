@@ -1,16 +1,15 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local Component = require("llui.component")
-local pointer_intent = require("llui.behaviors.pointer_intent")
 local atoms = require("llui.widgets.atoms")
 
 -- Define the ColorPicker Component
-local ColorPicker = Component.create("color_picker", pointer_intent)
+local ColorPicker = Component.create("color_picker")
 
 function ColorPicker.render_impl(ctx)
     local color = ctx.options.color
     local size = ctx.options.size or 20
-    local hovered = (ctx.state == "hot" or ctx.state == "active")
+    local hovered = (ctx.hovered or ctx.held)
 
     llay.Custom({
         id = ctx.id,

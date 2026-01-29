@@ -12,6 +12,10 @@ function M.slider(value, min, max, width, options)
     local id_num = id_sys.to_number(id)
     local enabled = (options.enabled ~= false)
 
+    -- Use a dedicated, stable ID for the interactive track so hit-testing targets the slider (not a local child).
+    local track_id = llay.ID(id_num .. "_track")
+    local track_id_num = track_id.id
+
     local s = theme.spacing
     width = width or s.slider_width
 
@@ -19,8 +23,8 @@ function M.slider(value, min, max, width, options)
     local normalized = (render_val - min) / (max - min)
 
     -- Use kernel drag primitive
-    local drag = kernel.drag(id_num)
-    local hovered = kernel.is_hot(id_num)
+    local drag = kernel.drag(track_id_num)
+    local hovered = kernel.is_hot(track_id_num)
 
     -- Determine visual state
     local visual_state = "inactive"
@@ -33,7 +37,7 @@ function M.slider(value, min, max, width, options)
     end
 
     local visuals = theme.visuals_for_state(visual_state)
-    local focused = kernel.is_focused(id_num)
+    local focused = kernel.is_focused(track_id_num)
 
     llay.Element({
         id = id,
@@ -43,7 +47,7 @@ function M.slider(value, min, max, width, options)
         }
     }, function()
         llay.Custom({
-            id = llay.ID_LOCAL("track"),
+            id = track_id,
             layout = { sizing = { width = "GROW", height = "GROW" } }
         }, function(rect, painter)
             atoms.track(rect, painter, normalized, { height = 4, radius = 2 })
@@ -64,7 +68,7 @@ function M.slider(value, min, max, width, options)
 
     -- Bounding box comes from previous frame layout (correct for immediate-mode interactions)
     local track_rect = nil
-    local rect = llay.get_rect(id_num)
+    local rect = llay.get_rect(track_id_num)
     if rect.found and rect.width > 0 then
         track_rect = rect
     end
@@ -76,7 +80,7 @@ function M.slider(value, min, max, width, options)
         local new_norm = local_x / track_rect.width
         if new_norm < 0 then new_norm = 0 end
         if new_norm > 1 then new_norm = 1 end
-        kernel.set_last_item(id_num)
+        kernel.set_last_item(track_id_num)
         return min + new_norm * (max - min)
     end
 
@@ -87,7 +91,7 @@ function M.slider(value, min, max, width, options)
         local new_norm = local_x / track_rect.width
         if new_norm < 0 then new_norm = 0 end
         if new_norm > 1 then new_norm = 1 end
-        kernel.set_last_item(id_num)
+        kernel.set_last_item(track_id_num)
         return min + new_norm * (max - min)
     end
 
@@ -104,7 +108,7 @@ function M.slider(value, min, max, width, options)
         end
     end
 
-    kernel.set_last_item(id_num)
+    kernel.set_last_item(track_id_num)
     return value
 end
 

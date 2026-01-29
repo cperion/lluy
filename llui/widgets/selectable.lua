@@ -1,17 +1,16 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local Component = require("llui.component")
-local pointer_intent = require("llui.behaviors.pointer_intent")
 
 -- Define the Selectable Component
-local Selectable = Component.create("sel", pointer_intent)
+local Selectable = Component.create("sel")
 
 function Selectable.render_impl(ctx)
     local selected = ctx.options.selected
     local label = ctx.label
 
     -- Only draw background if selected or hovered/active (like egui)
-    local bg_color = (selected or ctx.state == "hot" or ctx.state == "active") 
+    local bg_color = (selected or ctx.hovered or ctx.held) 
         and ctx.visuals.weak_bg_fill 
         or theme.visuals.colors.transparent
 

@@ -1,11 +1,10 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local Component = require("llui.component")
-local pointer_intent = require("llui.behaviors.pointer_intent")
 local atoms = require("llui.widgets.atoms")
 
 -- Define the RadioButton Component
-local RadioButton = Component.create("radio", pointer_intent)
+local RadioButton = Component.create("radio")
 
 function RadioButton.render_impl(ctx)
     local checked = ctx.options.checked

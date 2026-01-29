@@ -1,11 +1,10 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local Component = require("llui.component")
-local pointer_intent = require("llui.behaviors.pointer_intent")
 local memory = require("llui.memory")
 
 -- Define the CollapsingHeader Component
-local CollapsingHeader = Component.create("header", pointer_intent)
+local CollapsingHeader = Component.create("header")
 
 function CollapsingHeader.render_impl(ctx)
     local default_open = ctx.options.default_open or false

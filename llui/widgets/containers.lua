@@ -8,6 +8,16 @@ local scroll = require("llui.scroll")
 
 local M = {}
 
+local function next_window_z()
+    local key = "llui_window_z_counter"
+    local z = memory.get_state(key, 1000) + 1
+    if z > 28000 then
+        z = 1000
+    end
+    memory.set_state(key, z)
+    return z
+end
+
 function M.panel(options, children_fn)
     options = options or {}
     local bg = options.backgroundColor or theme.visuals.colors.bg_fill.secondary
@@ -62,6 +72,7 @@ function M.window(title, options, children_fn)
     options = options or {}
     local id = id_sys.get("window", title, options.id)
     local key_base = options.id or tostring(id.id)
+    local id_num = id.id
 
     -- Check if window is closed
     local is_open_key = key_base .. "_open"
@@ -95,6 +106,12 @@ function M.window(title, options, children_fn)
     local z_index = memory.get_state(z_index_key, options.z_index or 50)
     local is_moving = memory.get_state(is_moving_key, false)
 
+    -- Bring to front if pressed anywhere within the window (including children).
+    if options.floating and kernel.pressed_within(id_num) then
+        z_index = next_window_z()
+        memory.set_state(z_index_key, z_index)
+    end
+
     -- Title bar ID for interaction
     local tb_id = llay.ID(key_base .. "_titlebar")
     local tb_id_num = tb_id.id
@@ -108,9 +125,6 @@ function M.window(title, options, children_fn)
         memory.set_state(drag_start_pos_key, { x = pos.x, y = pos.y })
         memory.set_state(drag_start_mouse_key, { x = kernel.pointer_pos().x, y = kernel.pointer_pos().y })
         is_moving = true
-        -- Bring to front on click
-        z_index = (options.z_index or 50) + 100
-        memory.set_state(z_index_key, z_index)
     end
 
     -- Update position while moving

@@ -22,9 +22,12 @@ function M.create(name)
             -- Extract the numeric ID for kernel/memory use
             local id_num = id_sys.to_number(id_obj)
 
+            -- Enable/Disable
+            local enabled = (options.enabled ~= false)
+
             -- 2. Logic (Kernel Primitives)
             -- Use kernel.button() for simple click interactions
-            local btn = kernel.button(id_num)
+            local btn = kernel.button(id_num, { enabled = enabled })
             local focused = kernel.is_focused(id_num)
 
             -- Handle Focus on click
@@ -32,9 +35,6 @@ function M.create(name)
                 kernel.set_focus(id_num)
                 focused = true
             end
-
-            -- Enable/Disable
-            local enabled = (options.enabled ~= false)
 
             -- 3. Visual State Mapping
             local visual_state = "inactive"

@@ -1,11 +1,10 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local Component = require("llui.component")
-local pointer_intent = require("llui.behaviors.pointer_intent")
 local atoms = require("llui.widgets.atoms")
 
 -- Define the Toggle Component
-local Toggle = Component.create("toggle", pointer_intent)
+local Toggle = Component.create("toggle")
 
 function Toggle.render_impl(ctx)
     local checked = ctx.options.checked
