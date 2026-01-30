@@ -76,32 +76,32 @@ end
 function M.border(rect, width, color, radius)
     local bw = width or 1
     local col = to_rl(color)
+    -- Calculate desired visual width (thicker for better visibility)
+    local visual_width = math.max(2.5, bw * 1.8)
     
-    -- Center the stroke on the rect edge (same as Love2D)
-    -- This creates a border that extends bw/2 inside and bw/2 outside the logical rect
-    local inset = bw * 0.5
+    -- For borders: DrawRectangleRoundedLinesEx extends OUTWARD from the rect
+    -- So we use the exact same rect as the fill
     local rr = {
-        x = (rect.x or 0) + inset,
-        y = (rect.y or 0) + inset,
-        width = math.max(0, (rect.width or 0) - bw),
-        height = math.max(0, (rect.height or 0) - bw)
+        x = rect.x or 0,
+        y = rect.y or 0,
+        width = rect.width or 0,
+        height = rect.height or 0
     }
     
     local rad = radius
     if rad and rad > 0 then
-        -- Adjust radius to match the inset rect
-        rad = math.max(0, rad - inset)
         local min_side = math.min(rr.width, rr.height)
         if min_side > 0 then
             local roundness = (rad * 2) / min_side
             if roundness > 1.0 then roundness = 1.0 end
-            -- Note: raylua's binding has 5 params: (rec, roundness, segments, lineThick, color)
-            raylib.DrawRectangleRoundedLines(rr, roundness, 16, bw, col)
+            -- Draw thick rounded border using the lineThick parameter (4th param in raylua)
+            raylib.DrawRectangleRoundedLines(rr, roundness, 32, visual_width, col)
         else
-            raylib.DrawRectangleLinesEx(rr, bw, col)
+            raylib.DrawRectangleLinesEx(rr, visual_width, col)
         end
     else
-        raylib.DrawRectangleLinesEx(rr, bw, col)
+        -- Non-rounded: Use DrawRectangleLinesEx for thick borders
+        raylib.DrawRectangleLinesEx(rr, visual_width, col)
     end
 end
 
