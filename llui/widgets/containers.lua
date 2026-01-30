@@ -114,8 +114,11 @@ function M.window(title, options, children_fn)
 
     -- Bring to front on press
     if options.floating then
+        -- NOTE: titlebar captures active on press, which would block a subsequent
+        -- interact.check(id) from seeing the press. Use the titlebar's press as a
+        -- signal to bring the window to front.
         local win_interact = interact.check(id, { capture = false })
-        if win_interact.pressed then
+        if win_interact.pressed or tb_state.pressed then
             z_index = next_window_z()
             win_state.set_persistent("z_index", z_index)
         end

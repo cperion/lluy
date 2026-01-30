@@ -13,8 +13,7 @@ function M.v_scrollbar(scroll_id, options)
     if not scroll_id then return end
 
     -- Get scroll info
-    local content_size_key = interact._get_key(scroll_id) .. "_scroll_content_size"
-    local content_size = state.persistent(content_size_key, { width = 0, height = 0 })
+    local content_size = state.scope("scroll_" .. interact._get_key(scroll_id)).persistent("content_size", { width = 0, height = 0 })
 
     -- Get viewport rect
     local viewport_rect = layout.get_rect(scroll_id)
@@ -49,8 +48,8 @@ function M.v_scrollbar(scroll_id, options)
     local thumb_y = norm * thumb_range
 
     local key_base = options.id_base or ("scrollbar_" .. interact._get_key(scroll_id))
-    local track_id = layout.ID(key_base .. "_track")
-    local thumb_id = layout.ID(key_base .. "_thumb")
+    local track_id = interact.create_id(nil, { id = key_base .. "_track" })
+    local thumb_id = interact.create_id(nil, { id = key_base .. "_thumb" })
 
     -- Unified area() primitive for thumb (captures on press for dragging)
     local thumb_resp = interact.check(thumb_id)

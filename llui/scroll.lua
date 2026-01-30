@@ -16,8 +16,11 @@ local MOMENTUM_DECAY = 0.9
 local MOMENTUM_THRESHOLD = 0.5
 local WHEEL_SPEED = 30
 
--- Helper to get string ID from llay ID object or string
+-- Helper to get stable string ID from llui ID handles, llay IDs, or strings
 local function get_id_string(scroll_id)
+    if interact._is_id_handle and interact._is_id_handle(scroll_id) then
+        return interact._get_key(scroll_id)
+    end
     if type(scroll_id) == "table" and scroll_id.id then
         return tostring(scroll_id.id)
     end
@@ -63,7 +66,8 @@ function M.update(scroll_id, rect, content_size, options)
     local changed = false
     
     -- Check if scroll container is hovered
-    local is_hovered = interact.check(scroll_id).hovered
+    local resp = interact.check(scroll_id)
+    local is_hovered = resp.hovered
     
     -- Handle wheel scrolling
     if is_hovered then
@@ -79,8 +83,7 @@ function M.update(scroll_id, rect, content_size, options)
         end
     end
     
-    -- Handle drag scrolling using interact.check()
-    local resp = interact.check(scroll_id)
+    -- Handle drag scrolling
     if resp.pressed and is_hovered then
         state.set_persistent(sid .. "_scroll_drag_active", true)
         local ptr = interact.pointer()
