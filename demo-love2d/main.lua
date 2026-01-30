@@ -7,8 +7,10 @@ package.path = "../deps/llay/src/?.lua;../llui/?/init.lua;../llui/?.lua;../?.lua
 local llui = require("llui.init")
 local widgets = require("llui.widgets")
 local theme = require("llui.design.theme")
-local llay = require("init")
-local memory = require("llui.memory")
+local palette = require("llui.design.palette")
+local layout = require("llui.layout")
+local llay = require("init")  -- Keep for ID_LOCAL only
+local state = require("llui.state")
 
 -- Window Manager State
 local WINDOW_IDS = {
@@ -68,11 +70,11 @@ local current_input_state = nil
 
 -- Window Management Functions
 local function set_window_open(id, is_open)
-    memory.set_state(id .. "_open", is_open)
+    state.set_persistent(id .. "_open", is_open)
 end
 
 local function get_window_open(id)
-    return memory.get_state(id .. "_open", true)
+    return state.persistent(id .. "_open", true)
 end
 
 local function open_all_windows()
@@ -88,13 +90,13 @@ local function close_all_windows()
 end
 
 local function reset_window_positions()
-    memory.set_state("widget_gallery_pos", { x = 320, y = 60 })
-    memory.set_state("typography_pos", { x = 650, y = 60 })
-    memory.set_state("controls_pos", { x = 980, y = 60 })
-    memory.set_state("sliders_pos", { x = 320, y = 400 })
-    memory.set_state("visuals_pos", { x = 650, y = 400 })
-    memory.set_state("layout_pos", { x = 980, y = 400 })
-    memory.set_state("about_pos", { x = 550, y = 250 })
+    state.set_persistent("widget_gallery_pos", { x = 320, y = 60 })
+    state.set_persistent("typography_pos", { x = 650, y = 60 })
+    state.set_persistent("controls_pos", { x = 980, y = 60 })
+    state.set_persistent("sliders_pos", { x = 320, y = 400 })
+    state.set_persistent("visuals_pos", { x = 650, y = 400 })
+    state.set_persistent("layout_pos", { x = 980, y = 400 })
+    state.set_persistent("about_pos", { x = 550, y = 250 })
 end
 
 function love.load()
@@ -146,7 +148,7 @@ end
 -- Demo Window Contents
 local function widget_gallery_content()
     widgets.panel({ width = "GROW" }, function()
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 15, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 15, sizing = { width = "FIT", height = "FIT" } } }, function()
             demo_state.visible = widgets.checkbox("Visible", demo_state.visible, { id = "wg_visible" })
             if demo_state.visible then
                 demo_state.enabled = widgets.checkbox("Enabled", demo_state.enabled, { id = "wg_enabled" })
@@ -164,13 +166,13 @@ local function widget_gallery_content()
         widgets.label("Checkbox", { style = "heading_3" })
         demo_state.boolean = widgets.checkbox("Checkbox", demo_state.boolean, { id = "wg_checkbox" })
         widgets.label("Radio Buttons", { style = "heading_3" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 10, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 10, sizing = { width = "FIT", height = "FIT" } } }, function()
             if widgets.radio_button("First", demo_state.radio_choice == 1, { id = "wg_rad1" }) then demo_state.radio_choice = 1 end
             if widgets.radio_button("Second", demo_state.radio_choice == 2, { id = "wg_rad2" }) then demo_state.radio_choice = 2 end
             if widgets.radio_button("Third", demo_state.radio_choice == 3, { id = "wg_rad3" }) then demo_state.radio_choice = 3 end
         end)
         widgets.label("Selectables", { style = "heading_3" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
             if widgets.selectable("Item 1", demo_state.sel1, { id = "wg_sel1" }) then demo_state.sel1 = not demo_state.sel1 end
             if widgets.selectable("Item 2", demo_state.sel2, { id = "wg_sel2" }) then demo_state.sel2 = not demo_state.sel2 end
         end)
@@ -203,14 +205,14 @@ local function typography_content()
         widgets.label("Monospace - local x = 42; return x * 2;", { style = "monospace" })
         widgets.separator({ spacing = 15 })
         widgets.label("Color Variations:", { style = "heading_3" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.TOP_TO_BOTTOM, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
             widgets.label("Primary text", { style = "body", color = theme.visuals.colors.fg_stroke.text.primary })
             widgets.label("Secondary text", { style = "body", color = theme.visuals.colors.fg_stroke.text.secondary })
             widgets.label("Disabled text", { style = "body", color = theme.visuals.colors.fg_stroke.text.disabled })
-            widgets.label("Accent Blue", { style = "body", color = theme.visuals.colors.accent.blue })
-            widgets.label("Accent Green", { style = "body", color = theme.visuals.colors.accent.green })
-            widgets.label("Accent Red", { style = "body", color = theme.visuals.colors.accent.red })
-            widgets.label("Accent Yellow", { style = "body", color = theme.visuals.colors.accent.yellow })
+            widgets.label("Accent Blue", { style = "body", color = palette.Accents.Blue.Base })
+            widgets.label("Accent Green", { style = "body", color = palette.Accents.Green.Base })
+            widgets.label("Accent Red", { style = "body", color = palette.Accents.Red.Base })
+            widgets.label("Accent Orange", { style = "body", color = palette.Accents.Orange.Base })
         end)
     end)
 end
@@ -218,7 +220,7 @@ end
 local function controls_content()
     widgets.panel({ width = "GROW" }, function()
         widgets.label("Buttons", { style = "heading_2" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 10, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 10, sizing = { width = "FIT", height = "FIT" } } }, function()
             if widgets.button("Regular", { id = "ctrl_btn1" }) then print("Regular clicked") end
             if widgets.button("Disabled", { id = "ctrl_btn2", enabled = false }) then end
             if widgets.button("With Action", { id = "ctrl_btn3" }) then
@@ -227,13 +229,13 @@ local function controls_content()
         end)
         widgets.separator({ spacing = 15 })
         widgets.label("Toggles", { style = "heading_2" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM, childGap = 8, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.TOP_TO_BOTTOM, childGap = 8, sizing = { width = "FIT", height = "FIT" } } }, function()
             demo_state.toggle1 = widgets.toggle("Toggle 1", demo_state.toggle1, { id = "ctrl_tgl1" })
             demo_state.toggle2 = widgets.toggle("Toggle 2", demo_state.toggle2, { id = "ctrl_tgl2" })
         end)
         widgets.separator({ spacing = 15 })
         widgets.label("Checkboxes", { style = "heading_2" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM, childGap = 8, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.TOP_TO_BOTTOM, childGap = 8, sizing = { width = "FIT", height = "FIT" } } }, function()
             demo_state.checkbox1 = widgets.checkbox("Unchecked checkbox", demo_state.checkbox1, { id = "ctrl_chk1" })
             demo_state.checkbox2 = widgets.checkbox("Checked checkbox", demo_state.checkbox2, { id = "ctrl_chk2" })
             widgets.checkbox("Disabled checked", true, { id = "ctrl_chk3", enabled = false })
@@ -241,7 +243,7 @@ local function controls_content()
         end)
         widgets.separator({ spacing = 15 })
         widgets.label("Radio Buttons", { style = "heading_2" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.TOP_TO_BOTTOM, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
             if widgets.radio_button("Option One", demo_state.radio_choice == 1, { id = "ctrl_rad1" }) then demo_state.radio_choice = 1 end
             if widgets.radio_button("Option Two", demo_state.radio_choice == 2, { id = "ctrl_rad2" }) then demo_state.radio_choice = 2 end
             if widgets.radio_button("Option Three", demo_state.radio_choice == 3, { id = "ctrl_rad3" }) then demo_state.radio_choice = 3 end
@@ -252,12 +254,12 @@ end
 local function sliders_content()
     widgets.panel({ width = "GROW" }, function()
         widgets.label("Float Slider (0.0 - 1.0)", { style = "heading_3" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 10, sizing = { width = "FIT", height = "FIT" }, childAlignment = { y = llay.AlignY.CENTER } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 10, sizing = { width = "FIT", height = "FIT" }, childAlignment = { y = layout.AlignY.CENTER } } }, function()
             demo_state.slider_float = widgets.slider(demo_state.slider_float, 0, 1, 200, { id = "sl_float" })
             widgets.label(string.format("%.3f", demo_state.slider_float), { style = "monospace" })
         end)
         widgets.label("Integer Slider (0 - 100)", { style = "heading_3" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 10, sizing = { width = "FIT", height = "FIT" }, childAlignment = { y = llay.AlignY.CENTER } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 10, sizing = { width = "FIT", height = "FIT" }, childAlignment = { y = layout.AlignY.CENTER } } }, function()
             demo_state.slider_int = widgets.slider(demo_state.slider_int, 0, 100, 200, { id = "sl_int" })
             widgets.label(string.format("%d", math.floor(demo_state.slider_int)), { style = "monospace" })
         end)
@@ -273,7 +275,7 @@ end
 
 local function visuals_content()
     widgets.panel({ width = "GROW" }, function()
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 20, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 20, sizing = { width = "FIT", height = "FIT" } } }, function()
             widgets.panel({ width = 150 }, function()
                 widgets.label("Color Picker", { style = "heading_3" })
                 demo_state.color = widgets.color_picker(demo_state.color, { id = "vis_color", size = 80 })
@@ -294,9 +296,9 @@ local function layout_content()
         widgets.label("Layout Nesting Demo", { style = "heading_2" })
         widgets.panel({ width = "GROW", backgroundColor = theme.visuals.colors.bg_fill.secondary }, function()
             widgets.label("Outer Container", { style = "heading_3" })
-            llay.Element({
+            layout.element({
                 layout = {
-                    layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
+                    layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT,
                     childGap = 10,
                     sizing = { width = "GROW", height = "FIT" }
                 }
@@ -314,7 +316,7 @@ local function layout_content()
                 widgets.panel({ width = "GROW", backgroundColor = theme.visuals.colors.bg_fill.primary }, function()
                     widgets.label("Flexible (GROW)", { style = "body" })
                     widgets.label("This column grows to fill space.", { style = "caption" })
-                    llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
+                    layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
                         if widgets.button("C", { id = "lay_btn3" }) then end
                         if widgets.button("D", { id = "lay_btn4" }) then end
                     end)
@@ -323,9 +325,9 @@ local function layout_content()
         end)
         widgets.separator({ spacing = 15 })
         widgets.label("Vertical Stack", { style = "heading_3" })
-        llay.Element({
+        layout.element({
             layout = {
-                layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
+                layoutDirection = layout.LayoutDirection.TOP_TO_BOTTOM,
                 childGap = 5,
                 sizing = { width = "GROW", height = "FIT" }
             }
@@ -346,13 +348,13 @@ end
 local function about_content()
     widgets.panel({ width = "GROW" }, function()
         widgets.label("Llui", { style = "heading_1" })
-        widgets.label("Lua Layout UI Framework", { style = "heading_2", color = theme.visuals.colors.accent.blue })
+        widgets.label("Lua Layout UI Framework", { style = "heading_2", color = palette.Accents.Blue.Base })
         widgets.separator({ spacing = 15 })
         widgets.label("About", { style = "heading_3" })
         widgets.label("Llui is a high-level UI framework built on the Llay layout engine for LuaJIT.", { style = "body" })
         widgets.separator({ spacing = 10 })
         widgets.label("Features", { style = "heading_3" })
-        llay.Element({ layout = { layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM, childGap = 3, sizing = { width = "FIT", height = "FIT" } } }, function()
+        layout.element({ layout = { layoutDirection = layout.LayoutDirection.TOP_TO_BOTTOM, childGap = 3, sizing = { width = "FIT", height = "FIT" } } }, function()
             widgets.label("• Immediate mode UI widgets", { style = "body" })
             widgets.label("• Multiple themes (egui, modern, mono, material, terminal)", { style = "body" })
             widgets.label("• Data-oriented layout engine", { style = "body" })
@@ -367,29 +369,29 @@ end
 
 function build_ui()
     theme.set_theme(demo_state.active_theme, demo_state.theme_mode)
-    llay.Element({
+    layout.element({
         id = llay.ID("root"),
         layout = {
             sizing = { width = "GROW", height = "GROW" },
-            layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
+            layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT,
             childGap = 0
         }
     }, function()
-        llay.Element({
+        layout.element({
             id = llay.ID("sidebar"),
             backgroundColor = theme.visuals.colors.bg_fill.secondary,
             layout = {
                 sizing = { width = 280, height = "GROW" },
                 padding = { 15, 15, 15, 15 },
                 childGap = 12,
-                layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM
+                layoutDirection = layout.LayoutDirection.TOP_TO_BOTTOM
             }
         }, function()
             widgets.label("Love2D Gallery", { style = "heading_1" })
             widgets.label("Multiwindow Widget Demo", { style = "caption", color = theme.visuals.colors.fg_stroke.text.secondary })
             widgets.separator({ spacing = 10 })
             widgets.label("Theme", { style = "heading_3" })
-            llay.Element({ layout = { layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
+            layout.element({ layout = { layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT, childGap = 5, sizing = { width = "FIT", height = "FIT" } } }, function()
                 if widgets.radio_button("Dark", demo_state.theme_mode == "dark", { id = "sb_dark" }) then
                     demo_state.theme_mode = "dark"
                     theme.set_theme(demo_state.active_theme, demo_state.theme_mode)
@@ -428,12 +430,12 @@ function build_ui()
             if widgets.button("Reset Positions", { id = "sb_reset" }) then
                 reset_window_positions()
             end
-            llay.Element({ layout = { sizing = { width = 1, height = "GROW" } } }, function() end)
+            layout.element({ layout = { sizing = { width = 1, height = "GROW" } } }, function() end)
             widgets.separator({ spacing = 10 })
             widgets.label("Llui Framework v0.1", { style = "caption", color = theme.visuals.colors.fg_stroke.text.disabled })
             widgets.label("Built with Llay + Love2D", { style = "caption", color = theme.visuals.colors.fg_stroke.text.disabled })
         end)
-        llay.Element({
+        layout.element({
             id = llay.ID("main_area"),
             layout = {
                 sizing = { width = "GROW", height = "GROW" }

@@ -1,7 +1,7 @@
-local llay = require("init")
+-- Button Widget
+local layout = require("llui.layout")
 local theme = require("llui.design.theme")
-local id_sys = require("llui.id")
-local kernel = require("llui.kernel")
+local interact = require("llui.interact")
 
 local M = {}
 
@@ -13,56 +13,51 @@ end
 function M.button(label, options)
     options = options or {}
     
-    -- 1. Identity
-    local id_obj = id_sys.get("btn", label, options.id)
-    local id_num = id_sys.to_number(id_obj)
+    -- Create ID handle through interact
+    local id = interact.create_id(label, options)
     local enabled = (options.enabled ~= false)
-
-    -- 2. Logic
-    local btn = kernel.button(id_num, { enabled = enabled })
-    local focused = kernel.is_focused(id_num)
-
-    if btn.clicked and options.focusable ~= false then
-        kernel.set_focus(id_num)
+    
+    -- Check interaction using opaque handle
+    local state = interact.check(id, { enabled = enabled })
+    local focused = interact.is_focused(id)
+    
+    if state.clicked and options.focusable ~= false then
+        interact.focus(id)
         focused = true
     end
-
-    -- 3. Visuals (Simplified - focus handled by theme.interact)
-    local style = theme.interact(btn, {
+    
+    -- Get visual style
+    local style = theme.interact(state, {
         selected = options.selected,
         enabled = enabled,
         focused = focused
     })
     
-    local spacing = theme.spacing
-
-    -- 4. Render
-    llay.Element({
-        id = id_obj,
+    local s = theme.spacing
+    
+    -- Render via layout module (handles ID conversion internally)
+    layout.element({
+        id = id,
         backgroundColor = style.bg_color,
         cornerRadius = style.corner_radius,
         border = { width = style.border_width, color = style.border_color },
         layout = {
-            padding = {
-                spacing.button_padding.small.horizontal,
-                spacing.button_padding.small.vertical,
-                spacing.button_padding.small.horizontal,
-                spacing.button_padding.small.vertical
-            },
+            padding = { s.button.padding_x, s.button.padding_y, s.button.padding_x, s.button.padding_y },
             sizing = { width = options.width or "FIT", height = "FIT" },
-            minDimensions = { width = spacing.interact_size.minimum.x, height = spacing.interact_size.minimum.y },
-            childAlignment = { x = llay.AlignX.CENTER, y = llay.AlignY.CENTER }
+            minDimensions = { width = s.button.min_width, height = s.button.min_height },
+            childAlignment = { x = layout.AlignX.CENTER, y = layout.AlignY.CENTER }
         }
     }, function()
-        llay.Text(split_label(label), {
+        layout.text(split_label(label), {
             color = style.text_color,
             fontSize = theme.text_styles.button.size,
-            fontWeight = theme.text_styles.button.weight
+            fontWeight = theme.text_styles.button.weight,
+            textAlignment = layout.TextAlignment.CENTER
         })
     end)
-
-    kernel.set_last_item(id_num)
-    return btn.clicked
+    
+    -- Return clicked status AND the ID handle for explicit attachment
+    return state.clicked, id
 end
 
 return M

@@ -15,58 +15,161 @@ function M.utils.Stroke(width, color)
 end
 
 -- 2. GENERIC TOKENS (Shared across themes for now)
+-- 4px BASE GRID SPACING SYSTEM
+-- All spacing values are multiples of 4 for consistency
 M.spacing = {
-    interact_size = {
-        minimum     = { x = 40, y = 18 },
-        recommended = { x = 40, y = 24 },
-        accessible  = { x = 48, y = 48 },
+    -- Base grid values (multiples of 4)
+    _0 = 0,
+    _1 = 4,
+    _2 = 8,
+    _3 = 12,
+    _4 = 16,
+    _5 = 20,
+    _6 = 24,
+    _7 = 32,
+    _8 = 40,
+    _9 = 48,
+    _10 = 64,
+    
+    -- Semantic spacing tokens (egui-inspired: tight horizontal, minimal vertical)
+    gap = {
+        none = 0,
+        xs   = 4,
+        sm   = 8,   -- Horizontal gap between widgets
+        md   = 12,
+        lg   = 16,
+        xl   = 24,
+        xxl  = 32,
     },
-    button_padding = {
-        small  = { horizontal = 4, vertical = 1 },
-        medium = { horizontal = 6, vertical = 2 },
-        large  = { horizontal = 12, vertical = 6 },
+    
+    -- Vertical spacing (smaller than horizontal for compact layout)
+    v_gap = {
+        none = 0,
+        xs   = 2,
+        sm   = 4,   -- Vertical gap between widgets
+        md   = 8,
+        lg   = 12,
+        xl   = 16,
     },
-    item_spacing = {
-        none    = 0,
-        tiny    = 2,
-        small   = 4,
-        medium  = 8,
-        large   = 12,
-        xlarge  = 16,
-        xxlarge = 24,
+    
+    -- Padding tokens (internal spacing)
+    padding = {
+        none = 0,
+        xs   = 4,
+        sm   = 8,
+        md   = 12,
+        lg   = 16,
+        xl   = 20,
+        xxl  = 24,
     },
-    scroll = {
-        bar_width     = { thin = 6, medium = 10, thick = 12 },
-        bar_margin    = 4,
-        touch_margin  = 30,
-        content_inset = 0,
+    
+    -- Component sizing (following egui model - natural text-based sizing)
+    component = {
+        xs  = 14,  -- Tiny icons, checkboxes
+        sm  = 18,  -- Small buttons, icons
+        md  = 24,  -- Standard buttons, inputs (text height based)
+        lg  = 32,  -- Large controls
+        xl  = 40,  -- Touch targets
     },
-    icon_width = 14,
-    icon_spacing = 4,
-    slider_width = 100,
-    slider_rail_height = 8,
-    combo_width = 100,
-    text_edit_width = 280,
-    window_margin = 6,
-    menu_margin = 6,
+    
+    -- Interactive element constraints (tight egui-style)
+    interact = {
+        min_width  = 40,
+        min_height = 18,
+        touch_size = 40,
+    },
+    
+    -- Widget-specific defaults (egui-style: minimal padding)
+    button = {
+        padding_x = 4,
+        padding_y = 2,
+        min_width = 40,
+        min_height = 18,
+    },
+    
+    input = {
+        padding_x = 4,
+        padding_y = 2,
+        min_width = 100,
+        min_height = 18,
+    },
+    
+    -- Layout spacing (egui: 8x3 ratio -> 8x4 on 4px grid)
+    item = 8,
     indent = 18,
-    item = 8, 
+    window_margin = 6,
+    panel_padding = 12,
+    
+    -- Scrollbar
+    scrollbar = {
+        width      = 8,
+        thumb_min  = 32,
+        margin     = 4,
+    },
+    
+    -- Icon sizing (checkbox/radio = same height as buttons for consistency)
+    icon = {
+        xs = 12,
+        sm = 18,  -- Checkbox/radio outer size = button height
+        md = 20,
+        lg = 24,
+    },
+    
+    -- Inner icon sizing (checkmark, radio dot - proportional to outer)
+    icon_inner = {
+        xs = 8,
+        sm = 10,  -- ~55% of outer 18px
+        md = 12,
+        lg = 16,
+    },
+    
+    -- Fixed widget dimensions (all interactive elements = button height)
+    slider = {
+        width  = 120,
+        height = 18,  -- Match button height
+        rail_height = 4,
+    },
+    
+    toggle = {
+        width  = 36,
+        height = 18,  -- Match button height
+    },
+    
+    combo = {
+        width = 140,
+    },
+    
+    drag_value = {
+        width  = 72,
+        height = 18,  -- Match button height
+    },
+    
+    color_picker = {
+        size = 120,
+    },
+    
+    progress_bar = {
+        height = 8,
+    },
+    
+    separator = {
+        height = 1,
+        spacing = 16,
+    },
+    
+    text_edit = {
+        width = 200,
+    },
 }
 
 M.text_styles = {
-    heading_1 = { size = 30, weight = "BOLD" },
-    heading_2 = { size = 24, weight = "BOLD" },
+    heading_1 = { size = 28, weight = "BOLD" },
+    heading_2 = { size = 22, weight = "BOLD" },
     heading_3 = { size = 18, weight = "BOLD" },
     body      = { size = 13, weight = "NORMAL" },
-    caption   = { size = 12, weight = "NORMAL" },
+    caption   = { size = 11, weight = "NORMAL" },
     button    = { size = 13, weight = "NORMAL" },
     monospace = { size = 13, weight = "NORMAL" },
-    -- Legacy
-    Small     = { size = 9, spacing = 0 },
-    Body      = { size = 13, spacing = 0 },
-    Button    = { size = 13, spacing = 0 },
-    Heading   = { size = 18, spacing = 0 },
-    Monospace = { size = 13, spacing = 0 },
 }
 
 -- 3. THEME REGISTRY
@@ -209,9 +312,13 @@ function M.interact(input_state, options)
 
     -- 4. Apply Focus Overrides
     -- Only show focus border if the theme already uses borders (respect egui's clean look)
-    if focused and result.border_width > 0 then
+    if focused then
         local sel = M.active.selection
         result.border_color = sel.stroke.color
+        -- Force a border on focus for accessibility, even if widget is usually borderless
+        if result.border_width == 0 then
+            result.border_width = 1 
+        end
     end
 
     return result

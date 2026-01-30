@@ -1,85 +1,84 @@
+local layout = require("llui.layout")
 local llay = require("init")
 local theme = require("llui.design.theme")
-local id_sys = require("llui.id")
-local kernel = require("llui.kernel")
-local memory = require("llui.memory")
+local interact = require("llui.interact")
+local state = require("llui.state")
 
 local M = {}
 
 function M.collapsing_header(label, options, children_fn)
-    -- Handle children_fn being passed as second argument (legacy pattern)
+    -- Handle children_fn being passed as second argument
     if type(options) == "function" then
         children_fn = options
         options = {}
     end
     options = options or {}
 
-    -- 1. Identity
-    local id_obj = id_sys.get("header", label, options.id)
-    local id_num = id_sys.to_number(id_obj)
+    -- Identity
+    local id = interact.create_id(label, options)
     local default_open = options.default_open or false
 
-    -- 2. State
-    local is_open = memory.get_state(id_num, default_open)
+    -- State
+    local is_open = state.persistent(id, default_open)
 
-    -- 3. Logic
-    local btn = kernel.button(id_num)
+    -- Logic - unified area() primitive with bubbling
+    local resp = interact.check(id)
 
-    if btn.clicked then
+    if resp.clicked then
         is_open = not is_open
-        memory.set_state(id_num, is_open)
+        state.set_persistent(id, is_open)
     end
 
-    -- 4. Visuals (Simplified - uses new flat style API)
-    local style = theme.interact(btn, { enabled = true, focused = false })
+    -- Visuals
+    local style = theme.interact(resp, { enabled = true, focused = false })
+    local s = theme.spacing
 
-    -- 5. Render header
-    llay.Element({
-        id = id_obj,
+    -- Render header
+    layout.element({
+        id = id,
         backgroundColor = theme.visuals.colors.bg_fill.primary,
         layout = {
             sizing = { width = "GROW", height = "FIT" },
-            layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
-            padding = { 0, 4, 0, 4 },
-            childGap = 4,
-            childAlignment = { y = llay.AlignY.CENTER }
+            layoutDirection = layout.LayoutDirection.LEFT_TO_RIGHT,
+            padding = { 0, s.padding.xs, 0, s.padding.xs },
+            childGap = s.gap.xs,
+            childAlignment = { y = layout.AlignY.CENTER }
         }
     }, function()
         -- Arrow Icon
-        llay.Custom({
+        layout.custom({
             id = llay.ID_LOCAL("arrow"),
-            layout = { sizing = { width = 12, height = 12 } }
+            layout = { sizing = { width = s.icon.sm, height = s.icon.sm } }
         }, function(rect, painter)
              local atoms = require("llui.widgets.atoms")
              atoms.arrow(
                 {x=rect.x+rect.width/2, y=rect.y+rect.height/2},
-                8,
+                s.icon.xs,
                 is_open and "down" or "right",
                 theme.visuals.colors.fg_stroke.icon,
                 painter
              )
         end)
 
-        llay.Text(label, { 
-            fontSize = theme.text_styles.body.size, 
-            fontWeight = "BOLD", 
+        layout.text(label, {
+            fontSize = theme.text_styles.body.size,
+            fontWeight = "BOLD",
             color = style.text_color
         })
     end)
 
-    -- 6. Render children if open
+    -- Render children if open
     if is_open and children_fn then
-        llay.Element({
+        layout.element({
             layout = {
-                padding = { 20, 0, 0, 0 },
+                padding = { s.indent, 0, 0, 0 },
                 sizing = { width = "GROW", height = "FIT" },
-                layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM
+                layoutDirection = layout.LayoutDirection.TOP_TO_BOTTOM
             }
         }, children_fn)
     end
 
-    kernel.set_last_item(id_num)
-    return is_open
+    return is_open, id
 end
 
 return M

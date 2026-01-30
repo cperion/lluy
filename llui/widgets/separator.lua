@@ -1,17 +1,19 @@
 local llay = require("init")
+local layout = require("llui.layout")
 local theme = require("llui.design.theme")
 
 local M = {}
 
 function M.separator(options)
     options = options or {}
-    local spacing = options.spacing or theme.spacing.item_spacing.medium
+    local s = theme.spacing
+    local spacing = options.spacing or s.separator.spacing
     local color = theme.visuals.colors.fg_stroke.divider
     
-    llay.Custom({
+    layout.custom({
         id = llay.ID_LOCAL("sep"),
         layout = { 
-            sizing = { width = "GROW", height = 1 },
+            sizing = { width = "GROW", height = s.separator.height },
             margin = { 0, spacing, 0, spacing }
         }
     }, function(rect, painter)

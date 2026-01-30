@@ -1,57 +1,48 @@
-local llay = require("init")
+-- Tooltip Widget
+local layout = require("llui.layout")
 local theme = require("llui.design.theme")
 local atoms = require("llui.widgets.atoms")
-local kernel = require("llui.kernel")
+local interact = require("llui.interact")
 
 local M = {}
 
-local function to_element_id(id_variant)
-    if not id_variant then return nil end
-    local t = type(id_variant)
-    if t == "number" then
-        return id_variant
-    end
-    if t == "string" then
-        return llay.ID(id_variant).id
-    end
-    if (t == "table" or t == "cdata") and id_variant.id then
-        return id_variant.id
-    end
-    return nil
-end
-
-function M.tooltip(text, options)
+function M.tooltip(text, target_id_handle, options)
     options = options or {}
 
-    local target_id = to_element_id(options.for_id or options.target or kernel.get_last_item())
-    if not target_id then return end
+    -- target_id_handle is now REQUIRED (no implicit "last item")
+    if not target_id_handle then
+        error("tooltip: target_id_handle is required (pass the ID handle returned by the widget)")
+    end
 
-    if not kernel.is_hot(target_id) then
+    -- Check if target is hovered
+    local state = interact.check(target_id_handle)
+    if not state.hovered then
         return
     end
 
-    -- Get element data to check if it has a tooltip
-    local rect = llay.get_rect(target_id)
-    if not rect.found then return end
+    -- Get element rect using layout module
+    local rect = layout.get_rect(target_id_handle)
+    if not rect.found then
+        return
+    end
 
-    -- Use kernel for mouse position (backend-agnostic)
-    local mp = kernel.pointer_pos()
+    -- Get mouse position
+    local ptr = interact.pointer()
+    local s = theme.spacing
     local radius = theme.visuals.corner_radius.small
 
-    llay.Element({
-        id = llay.ID("tooltip_" .. target_id),
+    -- Render tooltip via layout
+    layout.element({
         layout = {
             sizing = { width = "FIT", height = "FIT" },
-            padding = { 6, 4, 6, 4 }
+            padding = { s.padding.sm, s.padding.xs, s.padding.sm, s.padding.xs }
         },
         floating = {
-            attachTo = llay.FloatingAttachToElement.ROOT,
             zIndex = 200,
-            offset = { x = mp.x + 12, y = mp.y + 12 }
+            offset = { x = ptr.x + s.padding.md, y = ptr.y + s.padding.md }
         }
     }, function()
-        llay.Custom({
-            id = llay.ID_LOCAL("bg"),
+        layout.custom({
             layout = { sizing = { width = "GROW", height = "GROW" } }
         }, function(rect, painter)
             atoms.frame(rect, painter, {
@@ -61,7 +52,7 @@ function M.tooltip(text, options)
             }, { shadow = theme.visuals.shadows.medium })
         end)
 
-        llay.Text(text, {
+        layout.text(text, {
             color = theme.visuals.colors.fg_stroke.text.primary,
             fontSize = theme.text_styles.caption.size
         })

@@ -1,51 +1,49 @@
-local llay = require("init")
+local layout = require("llui.layout")
 local theme = require("llui.design.theme")
-local id_sys = require("llui.id")
-local kernel = require("llui.kernel")
+local interact = require("llui.interact")
 local atoms = require("llui.widgets.atoms")
 
 local M = {}
 
 function M.toggle(label, checked, options)
     options = options or {}
-    local id_obj = id_sys.get("toggle", label, options.id)
-    local id_num = id_sys.to_number(id_obj)
+    local id = interact.create_id(label, options)
     local enabled = (options.enabled ~= false)
 
-    -- 1. Logic
-    local btn = kernel.button(id_num, { enabled = enabled })
-    local focused = kernel.is_focused(id_num)
+    -- Unified area() primitive with bubbling
+    local state = interact.check(id, { enabled = enabled })
+    local focused = interact.is_focused(id)
 
-    if btn.clicked and options.focusable ~= false then
-        kernel.set_focus(id_num)
+    if state.clicked and options.focusable ~= false then
+        interact.focus(id)
         focused = true
     end
 
-    if btn.clicked then
+    if state.clicked then
         checked = not checked
     end
 
     -- Keyboard toggle when focused
     if focused then
-        if kernel.is_key_pressed(kernel.Key.ENTER) or kernel.is_key_pressed(kernel.Key.SPACE) then
+        if interact.key_pressed(interact.Key.ENTER) or interact.key_pressed(interact.Key.SPACE) then
             checked = not checked
         end
     end
 
-    -- 2. Visuals (Simplified - uses new flat style API)
-    local style = theme.interact(btn, { selected = checked, enabled = enabled, focused = focused })
-    local spacing = theme.spacing
+    -- Visuals
+    local style = theme.interact(state, { selected = checked, enabled = enabled, focused = focused })
+    local s = theme.spacing
 
-    -- 3. Render
-    llay.Custom({
-        id = id_obj,
-        layout = { sizing = { width = 32, height = 16 } }
+    -- Render
+    layout.custom({
+        id = id,
+        layout = { sizing = { width = s.toggle.width, height = s.toggle.height } }
     }, function(rect, painter)
         -- Track background
         local track_col = checked and style.bg_color or theme.visuals.colors.bg_fill.track
         painter.rect(rect, track_col, rect.height / 2)
         
-        -- Border - only draw if theme specifies a border width
+        -- Border
         if style.border_width > 0 then
             painter.border(rect, style.border_width, style.border_color, rect.height / 2)
         end
@@ -59,8 +57,7 @@ function M.toggle(label, checked, options)
         painter.circle({ x = knob_x, y = center_y }, knob_radius, theme.visuals.colors.bg_fill.primary)
     end)
 
-    kernel.set_last_item(id_num)
-    return checked
+    return checked, id
 end
 
 return M

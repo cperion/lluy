@@ -1,98 +1,100 @@
-local llay = require("init")
+local layout = require("llui.layout")
 local theme = require("llui.design.theme")
-local id_sys = require("llui.id")
-local memory = require("llui.memory")
-local kernel = require("llui.kernel")
+local state = require("llui.state")
+local interact = require("llui.interact")
 
--- TextEdit using kernel primitives (no FSM)
 local M = {}
 
 function M.text_edit(text, options)
     options = options or {}
-    local id = id_sys.get("text_edit", nil, options.id)
-    local id_num = id_sys.to_number(id)
+    local id = interact.create_id(nil, options)
     local hint = options.hint or ""
 
-    -- Text edit state stored in memory
-    local state_key = id_num .. "_edit_state"  -- "idle" or "editing"
-    local orig_text_key = id_num .. "_orig_text"
-    local curr_text_key = id_num .. "_curr_text"
-    local cursor_key = id_num .. "_cursor_pos"
+    -- Text edit state stored in state
+    local scoped = state.scope(id)
+    local edit_state = scoped.persistent("edit_state", "idle")
+    local orig_text = scoped.persistent("orig_text", text)
+    local curr_text = scoped.persistent("curr_text", text)
+    local cursor = scoped.persistent("cursor_pos", #text)
 
-    local state = memory.get_state(state_key, "idle")
-    local is_focused = kernel.is_focused(id_num)
+    local focused = interact.is_focused(id)
+
+    -- Unified check() primitive - captures on press
+    local resp = interact.check(id)
 
     -- Start editing on focus/press
-    if state == "idle" and (is_focused or kernel.pressed(id_num)) then
-        state = "editing"
-        memory.set_state(state_key, "editing")
-        memory.set_state(orig_text_key, text)
-        memory.set_state(curr_text_key, text)
-        memory.set_state(cursor_key, #text)
+    if edit_state == "idle" and (focused or resp.pressed) then
+        edit_state = "editing"
+        scoped.set_persistent("edit_state", "editing")
+        scoped.set_persistent("orig_text", text)
+        scoped.set_persistent("curr_text", text)
+        scoped.set_persistent("cursor_pos", #text)
     end
 
     -- Stop editing on blur (commit)
-    if state == "editing" and not is_focused then
-        state = "idle"
-        memory.set_state(state_key, "idle")
-        text = memory.get_state(curr_text_key, text)
+    if edit_state == "editing" and not focused then
+        edit_state = "idle"
+        scoped.set_persistent("edit_state", "idle")
+        text = scoped.persistent("curr_text", text)
     end
 
     -- Handle text input when editing
-    if state == "editing" then
-        local curr_text = memory.get_state(curr_text_key, text)
-        local cursor_pos = memory.get_state(cursor_key, #curr_text)
+    if edit_state == "editing" then
+        local curr_text_val = scoped.persistent("curr_text", text)
+        local cursor_pos = scoped.persistent("cursor_pos", #curr_text_val)
 
         -- Handle backspace
-        if kernel.is_key_pressed(kernel.Key.BACKSPACE) then
+        if interact.key_pressed(interact.Key.BACKSPACE) then
             if cursor_pos > 0 then
-                curr_text = string.sub(curr_text, 1, cursor_pos - 1) .. string.sub(curr_text, cursor_pos + 1)
+                curr_text_val = string.sub(curr_text_val, 1, cursor_pos - 1) .. string.sub(curr_text_val, cursor_pos + 1)
                 cursor_pos = cursor_pos - 1
-                memory.set_state(curr_text_key, curr_text)
-                memory.set_state(cursor_key, cursor_pos)
+                scoped.set_persistent("curr_text", curr_text_val)
+                scoped.set_persistent("cursor_pos", cursor_pos)
             end
         end
 
         -- Handle enter (commit)
-        if kernel.is_key_pressed(kernel.Key.ENTER) then
-            state = "idle"
-            memory.set_state(state_key, "idle")
-            text = curr_text
+        if interact.key_pressed(interact.Key.ENTER) then
+            edit_state = "idle"
+            scoped.set_persistent("edit_state", "idle")
+            text = curr_text_val
         end
 
         -- Handle escape (revert)
-        if kernel.is_key_pressed(kernel.Key.ESCAPE) then
-            state = "idle"
-            memory.set_state(state_key, "idle")
-            text = memory.get_state(orig_text_key, text)
+        if interact.key_pressed(interact.Key.ESCAPE) then
+            edit_state = "idle"
+            scoped.set_persistent("edit_state", "idle")
+            text = scoped.persistent("orig_text", text)
         end
 
         -- Handle text input
-        local chars = kernel.get_chars_pressed()
+        local chars = interact.chars()
         for _, char in ipairs(chars) do
             if char >= 32 and char <= 125 then -- Printable ASCII
-                curr_text = string.sub(curr_text, 1, cursor_pos) .. string.char(char) .. string.sub(curr_text, cursor_pos + 1)
+                curr_text_val = string.sub(curr_text_val, 1, cursor_pos) .. string.char(char) .. string.sub(curr_text_val, cursor_pos + 1)
                 cursor_pos = cursor_pos + 1
-                memory.set_state(curr_text_key, curr_text)
-                memory.set_state(cursor_key, cursor_pos)
+                scoped.set_persistent("curr_text", curr_text_val)
+                scoped.set_persistent("cursor_pos", cursor_pos)
             end
         end
 
         -- Use current text for display while editing
-        text = curr_text
+        text = curr_text_val
     end
 
     local display_text = text
-    if #text == 0 and state ~= "editing" then
+    if #text == 0 and edit_state ~= "editing" then
         display_text = hint
     end
 
     local text_color = (text and #text > 0) and theme.visuals.colors.fg_stroke.text.primary
                        or theme.visuals.colors.fg_stroke.text.disabled
 
-    local border_color = (is_focused or state == "editing") and theme.selection.stroke.color or theme.visuals.colors.fg_stroke.border
+    local border_color = (focused or edit_state == "editing") and theme.selection.stroke.color or theme.visuals.colors.fg_stroke.border
 
-    llay.Element({
+    local s = theme.spacing
+
+    layout.element({
         id = id,
         backgroundColor = theme.visuals.colors.bg_fill.input,
         cornerRadius = theme.visuals.corner_radius.small,
@@ -101,18 +103,17 @@ function M.text_edit(text, options)
             color = border_color
         },
         layout = {
-            sizing = options.width and { width = options.width, height = "FIT" } or { width = 120, height = "FIT" },
-            padding = { 6, 4, 6, 4 }
+            sizing = options.width and { width = options.width, height = "FIT" } or { width = s.input.min_width, height = "FIT" },
+            padding = { s.input.padding_x, s.input.padding_y, s.input.padding_x, s.input.padding_y }
         }
     }, function()
-        llay.Text(display_text, {
+        layout.text(display_text, {
             color = text_color,
             fontSize = theme.text_styles.body.size
         })
     end)
 
-    kernel.set_last_item(id_num)
-    return text
+    return text, id
 end
 
 return M

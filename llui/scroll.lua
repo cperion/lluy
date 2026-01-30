@@ -1,75 +1,72 @@
 -- Scroll Runtime Module
 -- Manages scroll state (offset, momentum) for llui
--- Replaces llay.update_scroll_containers with llui-owned scroll state
 
-local memory = require("llui.memory")
-local kernel = require("llui.kernel")
+local state = require("llui.state")
+local interact = require("llui.interact")
 local llay = require("init")
 
 local M = {}
 
--- Scroll state stored per scroll container ID
--- State keys: id .. "_scroll_" .. field
--- Fields: offset_x, offset_y, momentum_x, momentum_y, 
---         drag_active, drag_origin_x, drag_origin_y, scroll_origin_x, scroll_origin_y
+-- Backwards compatibility: no-op begin_frame (state is persistent)
+function M.begin_frame()
+end
 
 -- Constants
 local MOMENTUM_DECAY = 0.9
 local MOMENTUM_THRESHOLD = 0.5
 local WHEEL_SPEED = 30
 
--- Reset per-frame temps
-function M.begin_frame()
-    -- Nothing to reset - state is persistent per ID
+-- Helper to get string ID from llay ID object or string
+local function get_id_string(scroll_id)
+    if type(scroll_id) == "table" and scroll_id.id then
+        return tostring(scroll_id.id)
+    end
+    return tostring(scroll_id)
 end
 
 -- Get scroll offset for an ID
 function M.get_offset(scroll_id)
-    local x = memory.get_state(scroll_id .. "_scroll_offset_x", 0)
-    local y = memory.get_state(scroll_id .. "_scroll_offset_y", 0)
+    local sid = get_id_string(scroll_id)
+    local x = state.persistent(sid .. "_scroll_offset_x", 0)
+    local y = state.persistent(sid .. "_scroll_offset_y", 0)
     return { x = x, y = y }
 end
 
 -- Set scroll offset (clamped to bounds)
 function M.set_offset(scroll_id, x, y, content_size, viewport_size)
-    -- Clamp to bounds
+    local sid = get_id_string(scroll_id)
     local max_scroll_x = math.max(0, content_size.width - viewport_size.width)
     local max_scroll_y = math.max(0, content_size.height - viewport_size.height)
     
     x = math.max(-max_scroll_x, math.min(0, x))
     y = math.max(-max_scroll_y, math.min(0, y))
     
-    memory.set_state(scroll_id .. "_scroll_offset_x", x)
-    memory.set_state(scroll_id .. "_scroll_offset_y", y)
-    
-    -- Clear momentum when manually setting
-    memory.set_state(scroll_id .. "_scroll_momentum_x", 0)
-    memory.set_state(scroll_id .. "_scroll_momentum_y", 0)
+    state.set_persistent(sid .. "_scroll_offset_x", x)
+    state.set_persistent(sid .. "_scroll_offset_y", y)
+    state.set_persistent(sid .. "_scroll_momentum_x", 0)
+    state.set_persistent(sid .. "_scroll_momentum_y", 0)
     
     return { x = x, y = y }
 end
 
 -- Update scroll container
--- Returns: {offset, changed}
 function M.update(scroll_id, rect, content_size, options)
     options = options or {}
+    local sid = get_id_string(scroll_id)
     local viewport_size = { width = rect.width, height = rect.height }
     
-    -- Get current state
     local offset = M.get_offset(scroll_id)
-    local momentum_x = memory.get_state(scroll_id .. "_scroll_momentum_x", 0)
-    local momentum_y = memory.get_state(scroll_id .. "_scroll_momentum_y", 0)
-    local drag_active = memory.get_state(scroll_id .. "_scroll_drag_active", false)
+    local momentum_x = state.persistent(sid .. "_scroll_momentum_x", 0)
+    local momentum_y = state.persistent(sid .. "_scroll_momentum_y", 0)
+    local drag_active = state.persistent(sid .. "_scroll_drag_active", false)
     
     local changed = false
     
     -- Check if scroll container is hovered
-    local is_hovered = kernel.is_hot(scroll_id)
+    local is_hovered = interact.check(scroll_id).hovered
     
-    -- Handle wheel scrolling when hovered
+    -- Handle wheel scrolling
     if is_hovered then
-        -- Get wheel delta from kernel (need to add this)
-        -- For now, we'll need to pass wheel delta in options or use a global
         local wheel_x = options.wheel_x or 0
         local wheel_y = options.wheel_y or 0
         
@@ -82,48 +79,44 @@ function M.update(scroll_id, rect, content_size, options)
         end
     end
     
-    -- Handle drag scrolling
-    local drag = kernel.drag(scroll_id)
-    if drag.pressed and is_hovered then
-        -- Start drag
-        memory.set_state(scroll_id .. "_scroll_drag_active", true)
-        memory.set_state(scroll_id .. "_scroll_drag_origin_x", drag.start_pos.x)
-        memory.set_state(scroll_id .. "_scroll_drag_origin_y", drag.start_pos.y)
-        memory.set_state(scroll_id .. "_scroll_origin_x", offset.x)
-        memory.set_state(scroll_id .. "_scroll_origin_y", offset.y)
+    -- Handle drag scrolling using interact.check()
+    local resp = interact.check(scroll_id)
+    if resp.pressed and is_hovered then
+        state.set_persistent(sid .. "_scroll_drag_active", true)
+        local ptr = interact.pointer()
+        state.set_persistent(sid .. "_scroll_drag_origin_x", ptr.x)
+        state.set_persistent(sid .. "_scroll_drag_origin_y", ptr.y)
+        state.set_persistent(sid .. "_scroll_origin_x", offset.x)
+        state.set_persistent(sid .. "_scroll_origin_y", offset.y)
         drag_active = true
         momentum_x = 0
         momentum_y = 0
     end
     
-    if drag_active and drag.dragging then
-        -- Continue drag
-        local drag_origin_x = memory.get_state(scroll_id .. "_scroll_drag_origin_x", 0)
-        local drag_origin_y = memory.get_state(scroll_id .. "_scroll_drag_origin_y", 0)
-        local scroll_origin_x = memory.get_state(scroll_id .. "_scroll_origin_x", 0)
-        local scroll_origin_y = memory.get_state(scroll_id .. "_scroll_origin_y", 0)
+    if drag_active and resp.dragging then
+        local drag_origin_x = state.persistent(sid .. "_scroll_drag_origin_x", 0)
+        local drag_origin_y = state.persistent(sid .. "_scroll_drag_origin_y", 0)
+        local scroll_origin_x = state.persistent(sid .. "_scroll_origin_x", 0)
+        local scroll_origin_y = state.persistent(sid .. "_scroll_origin_y", 0)
         
-        local curr_pos = kernel.pointer_pos()
-        local delta_x = curr_pos.x - drag_origin_x
-        local delta_y = curr_pos.y - drag_origin_y
+        local ptr = interact.pointer()
+        local delta_x = ptr.x - drag_origin_x
+        local delta_y = ptr.y - drag_origin_y
         
         offset.x = scroll_origin_x + delta_x
         offset.y = scroll_origin_y + delta_y
         
-        -- Update momentum based on drag velocity
         momentum_x = delta_x * 0.1
         momentum_y = delta_y * 0.1
-        
         changed = true
     end
     
-    if drag_active and drag.released then
-        -- End drag
-        memory.set_state(scroll_id .. "_scroll_drag_active", false)
+    if drag_active and not resp.active then
+        state.set_persistent(sid .. "_scroll_drag_active", false)
         drag_active = false
     end
     
-    -- Apply momentum when not dragging
+    -- Apply momentum
     if not drag_active and (math.abs(momentum_x) > MOMENTUM_THRESHOLD or math.abs(momentum_y) > MOMENTUM_THRESHOLD) then
         offset.x = offset.x + momentum_x
         offset.y = offset.y + momentum_y
@@ -145,22 +138,20 @@ function M.update(scroll_id, rect, content_size, options)
     
     if offset.x ~= old_x or offset.y ~= old_y then
         changed = true
-        -- Stop momentum when hitting bounds
         if offset.x ~= old_x then momentum_x = 0 end
         if offset.y ~= old_y then momentum_y = 0 end
     end
     
     -- Save state
-    memory.set_state(scroll_id .. "_scroll_offset_x", offset.x)
-    memory.set_state(scroll_id .. "_scroll_offset_y", offset.y)
-    memory.set_state(scroll_id .. "_scroll_momentum_x", momentum_x)
-    memory.set_state(scroll_id .. "_scroll_momentum_y", momentum_y)
+    state.set_persistent(sid .. "_scroll_offset_x", offset.x)
+    state.set_persistent(sid .. "_scroll_offset_y", offset.y)
+    state.set_persistent(sid .. "_scroll_momentum_x", momentum_x)
+    state.set_persistent(sid .. "_scroll_momentum_y", momentum_y)
     
     return { offset = offset, changed = changed }
 end
 
 -- Get scroll info for scrollbar positioning
--- Returns: { offset, content_size, viewport_size, normalized }
 function M.get_info(scroll_id, content_size, viewport_size)
     local offset = M.get_offset(scroll_id)
     

@@ -1,195 +1,119 @@
 local palette = require("llui.design.palette")
+local z = palette.Zinc
 local p = palette.Primitives
 
 local M = {}
 
--- Helper functions
-local function rgba(r, g, b, a)
-    return { r, g, b, a or 255 }
-end
+local function Stroke(width, color) return { width = width, color = color } end
+local function WidgetVisuals(args) return args end
 
-local function Stroke(width, color)
-    return { width = width, color = color }
-end
-
-local function WidgetVisuals(args, defaults)
-    defaults = defaults or {}
-    return {
-        bg_fill       = args.bg_fill or defaults.bg_fill or p.Transparent,
-        weak_bg_fill  = args.weak_bg_fill or defaults.weak_bg_fill or p.Transparent,
-        bg_stroke     = args.bg_stroke or defaults.bg_stroke or Stroke(0, p.Transparent),
-        fg_stroke     = args.fg_stroke or defaults.fg_stroke or Stroke(1, {0,0,0,255}),
-        corner_radius = args.corner_radius or defaults.corner_radius or 4,
-        expansion     = args.expansion or defaults.expansion or 0,
-        shadow        = args.shadow or defaults.shadow,
-    }
-end
+-- Material Design 3 inspired colors
+local Primary = {103, 80, 164, 255} -- Purple 80/40
+local PrimaryContainer = {234, 221, 255, 255}
+local OnPrimaryContainer = {33, 0, 93, 255}
 
 local function create_visuals(is_dark)
-    local bg_prim, bg_sec, bg_input, bg_button
-    local border, text_prim, text_sec, text_dis
-    local accent = {103, 58, 183, 255} -- Deep Purple
-
-    if is_dark then
-        bg_prim   = {18, 18, 18, 255}
-        bg_sec    = {30, 30, 30, 255}
-        bg_input  = {45, 45, 45, 255}
-        bg_button = {55, 55, 55, 255}
-        
-        border    = {60, 60, 60, 255}
-        text_prim = {255, 255, 255, 255}
-        text_sec  = {170, 170, 170, 255}
-        text_dis  = {100, 100, 100, 255}
-        accent    = {187, 134, 252, 255} -- Light Purple
-    else
-        bg_prim   = {250, 250, 250, 255}
-        bg_sec    = {255, 255, 255, 255}
-        bg_input  = {240, 240, 240, 255}
-        bg_button = {230, 230, 230, 255}
-        
-        border    = {220, 220, 220, 255}
-        text_prim = {33, 33, 33, 255}
-        text_sec  = {117, 117, 117, 255}
-        text_dis  = {189, 189, 189, 255}
-        accent    = {103, 58, 183, 255} -- Deep Purple
-    end
-
+    local surface = is_dark and {20, 20, 23, 255} or {255, 255, 255, 255}
+    local surface_variant = is_dark and {73, 69, 79, 255} or {231, 224, 236, 255}
+    local outline = is_dark and {147, 143, 153, 255} or {121, 116, 126, 255}
+    
     return {
         colors = {
             bg_fill = {
-                primary   = bg_prim,
-                secondary = bg_sec,
-                button    = bg_button,
-                card      = bg_sec,
-                input     = bg_input,
-                header    = accent,
-                track     = is_dark and {60,60,60,255} or {200,200,200,255},
+                primary   = surface,
+                secondary = is_dark and {30, 30, 35, 255} or {248, 245, 250, 255},
+                card      = surface,
+                input     = surface_variant,
+                button    = surface,
+                header    = surface_variant,
+                track     = surface_variant,
             },
             fg_stroke = {
-                border  = border,
-                divider = border,
-                icon    = text_sec,
+                border  = outline,
+                divider = outline,
+                icon    = is_dark and {208, 188, 255, 255} or {103, 80, 164, 255},
                 text    = {
-                    primary   = text_prim,
-                    secondary = text_sec,
-                    disabled  = text_dis,
+                    primary   = is_dark and {230, 225, 229, 255} or {28, 27, 31, 255},
+                    secondary = is_dark and {202, 196, 208, 255} or {73, 69, 79, 255},
+                    disabled  = outline,
                 }
             },
-            accent = {
-                blue   = accent,
-                green  = {76, 175, 80, 255},
-                red    = {244, 67, 54, 255},
-                orange = {255, 152, 0, 255},
-            },
-            midnight = accent,
+            midnight = Primary,
             transparent = p.Transparent,
         },
         shadows = {
-            small  = { offset = { x = 0, y = 1 }, color = rgba(0, 0, 0, 50) },
-            medium = { offset = { x = 0, y = 4 }, color = rgba(0, 0, 0, 80) },
-            large  = { offset = { x = 0, y = 8 }, color = rgba(0, 0, 0, 100) },
+            small  = { offset = { x = 0, y = 1 }, color = {0,0,0,40} },
+            medium = { offset = { x = 0, y = 2 }, color = {0,0,0,60} },
+            large  = { offset = { x = 0, y = 6 }, color = {0,0,0,80} },
         },
         corner_radius = {
-            none   = 0,
             tiny   = 4,
             small  = 8,
             medium = 12,
             large  = 16,
-            xlarge = 24,
-            full   = 9999
-        },
-        strokes = {
-            width = {
-                none     = 0,
-                hairline = 1,
-                thin     = 1,
-                medium   = 1,
-                thick    = 2,
-                heavy    = 2
-            }
         }
     }
 end
 
 local function create_widgets(is_dark)
-    local vis_full = create_visuals(is_dark)
-    local vis = vis_full.colors
-    local shadows = vis_full.shadows
-    local accent = vis.accent.blue
+    local v = create_visuals(is_dark).colors
+    local txt = v.fg_stroke.text.primary
     
-    local in_bg = is_dark and {50, 50, 50, 255} or {245, 245, 245, 255}
-    local hov_bg = is_dark and {60, 60, 60, 255} or {235, 235, 235, 255}
-    local act_bg = accent
-    
-    local in_fg = vis.fg_stroke.text.primary
-    local act_fg = {255,255,255,255}
+    -- Material buttons often use filled backgrounds for emphasis or outline for secondary
+    -- We'll implement "Tonal" buttons here (secondary container)
+    local btn_bg = is_dark and {50, 47, 55, 255} or {230, 230, 240, 255}
+    local btn_hov = is_dark and {70, 67, 75, 255} or {210, 210, 220, 255}
 
     return {
         noninteractive = WidgetVisuals({
-            weak_bg_fill  = vis.bg_fill.primary,
-            bg_fill       = vis.bg_fill.primary,
-            bg_stroke     = Stroke(1, vis.fg_stroke.border),
-            fg_stroke     = Stroke(1, vis.fg_stroke.text.disabled),
-            corner_radius = 8
+            bg_fill       = v.bg_fill.primary,
+            bg_stroke     = Stroke(0, p.Transparent),
+            fg_stroke     = Stroke(1, txt),
+            corner_radius = 12
         }),
 
         inactive = WidgetVisuals({
-            weak_bg_fill  = in_bg,
-            bg_fill       = in_bg,
+            bg_fill       = btn_bg,
             bg_stroke     = Stroke(0, p.Transparent),
-            fg_stroke     = Stroke(1, in_fg),
-            corner_radius = 8,
-            shadow        = shadows.small
+            fg_stroke     = Stroke(1, txt),
+            corner_radius = 20, -- Pill shape
+            shadow        = { offset = {x=0,y=1}, color={0,0,0,20} }
         }),
 
         hovered = WidgetVisuals({
-            weak_bg_fill  = hov_bg,
-            bg_fill       = hov_bg,
+            bg_fill       = btn_hov,
             bg_stroke     = Stroke(0, p.Transparent),
-            fg_stroke     = Stroke(1, in_fg),
-            corner_radius = 8,
-            expansion     = 1,
-            shadow        = shadows.medium
+            fg_stroke     = Stroke(1, txt),
+            corner_radius = 20,
+            shadow        = { offset = {x=0,y=2}, color={0,0,0,40} },
+            expansion     = 1 -- Material feel: lift up
         }),
 
         active = WidgetVisuals({
-            weak_bg_fill  = act_bg,
-            bg_fill       = act_bg,
+            bg_fill       = Primary, -- Active turns to Primary color
             bg_stroke     = Stroke(0, p.Transparent),
-            fg_stroke     = Stroke(1, act_fg),
-            corner_radius = 8,
+            fg_stroke     = Stroke(1, {255,255,255,255}),
+            corner_radius = 20,
             expansion     = 0
         }),
-
+        
         open = WidgetVisuals({
-            weak_bg_fill  = hov_bg,
-            bg_fill       = vis.bg_fill.secondary,
-            bg_stroke     = Stroke(1, vis.fg_stroke.border),
-            fg_stroke     = Stroke(1, in_fg),
-            corner_radius = 8,
-            shadow        = shadows.large
+            bg_fill       = PrimaryContainer,
+            bg_stroke     = Stroke(1, Primary),
+            fg_stroke     = Stroke(1, OnPrimaryContainer),
+            corner_radius = 12
         })
     }
 end
 
 local function create_selection(is_dark)
-    local accent = is_dark and {187, 134, 252, 255} or {103, 58, 183, 255}
     return {
-        bg_fill = is_dark and {187, 134, 252, 40} or {103, 58, 183, 40},
-        stroke  = Stroke(1, accent)
+        bg_fill = is_dark and {79, 55, 139, 255} or {234, 221, 255, 255},
+        stroke  = Stroke(1, Primary)
     }
 end
 
-M.dark = {
-    visuals = create_visuals(true),
-    widgets = create_widgets(true),
-    selection = create_selection(true)
-}
-
-M.light = {
-    visuals = create_visuals(false),
-    widgets = create_widgets(false),
-    selection = create_selection(false)
-}
+M.dark = { visuals = create_visuals(true), widgets = create_widgets(true), selection = create_selection(true) }
+M.light = { visuals = create_visuals(false), widgets = create_widgets(false), selection = create_selection(false) }
 
 return M

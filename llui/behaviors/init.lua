@@ -1,17 +1,12 @@
--- Behaviors module (Deprecated - Use kernel primitives instead)
--- 
+-- Behaviors module (Deprecated - Use interact primitives instead)
+--
 -- This module is kept for backwards compatibility but the FSM-based approach
--- has been replaced with direct kernel primitives.
+-- has been replaced with direct interact primitives.
 --
 -- New approach:
---   - Use kernel.button(id) for click interactions
---   - Use kernel.drag(id) for drag interactions  
---   - Use kernel.is_hot(id) for hover detection
---   - Use kernel.pressed(id) / kernel.released(id) for precise event detection
---   - Use memory module directly for persistent widget state
-
-local memory = require("llui.memory")
-local kernel = require("llui.kernel")
+--   - Use interact.check(id) for all interactions
+--   - Use state.persistent(id) for persistent widget state
+--   - Use state.local_key(key) for frame-local state
 
 local M = {}
 
@@ -23,22 +18,22 @@ M.text_edit = require("llui.behaviors.text_edit")
 M.menu_structure = require("llui.behaviors.menu_structure")
 M.window_manager = require("llui.behaviors.window_manager")
 
--- DEPRECATED: Use kernel primitives instead
+-- DEPRECATED: Use interact primitives instead
 -- Helper: Get or create FSM instance for a widget
 function M.get_fsm(id, behavior_config)
-    error("FSM-based behaviors are deprecated. Use kernel.button() or kernel.drag() instead.")
+    error("FSM-based behaviors are deprecated. Use interact.check(id) instead.")
 end
 
--- DEPRECATED: Use kernel primitives instead
--- Helper: Step FSM with kernel signals
+-- DEPRECATED: Use interact primitives instead
+-- Helper: Step FSM with interact signals
 function M.step_fsm(instance, id)
-    error("FSM-based behaviors are deprecated. Use kernel primitives instead.")
+    error("FSM-based behaviors are deprecated. Use interact.check(id) instead.")
 end
 
--- DEPRECATED: Use kernel primitives instead
+-- DEPRECATED: Use interact primitives instead
 -- Helper: Full FSM update cycle (get + step)
 function M.update(id, behavior_config)
-    error("FSM-based behaviors are deprecated. Use kernel.button() or kernel.drag() instead.")
+    error("FSM-based behaviors are deprecated. Use interact.check(id) instead.")
 end
 
 -- HELPER: Map interaction state to visual state for theme
@@ -55,9 +50,9 @@ function M.to_visual_state(state)
     end
 end
 
--- DEPRECATED: Use kernel.button(id).clicked instead
+-- DEPRECATED: Use interact.check(id).clicked instead
 function M.is_clicked(instance)
-    error("FSM-based is_clicked is deprecated. Use kernel.button(id).clicked instead.")
+    error("FSM-based is_clicked is deprecated. Use interact.check(id).clicked instead.")
 end
 
 return M

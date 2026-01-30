@@ -1,56 +1,58 @@
 local llay = require("init")
+local layout = require("llui.layout")
 local theme = require("llui.design.theme")
-local id_sys = require("llui.id")
-local memory = require("llui.memory")
-local kernel = require("llui.kernel")
+local state = require("llui.state")
+local interact = require("llui.interact")
 local scrollbar = require("llui.widgets.scrollbar")
 local scroll = require("llui.scroll")
 
 local M = {}
 
+-- Global z-index counter (still needed for window ordering)
+local _window_z_counter = 1000
+
 local function next_window_z()
-    local key = "llui_window_z_counter"
-    local z = memory.get_state(key, 1000) + 1
-    if z > 28000 then
-        z = 1000
+    _window_z_counter = _window_z_counter + 1
+    if _window_z_counter > 28000 then
+        _window_z_counter = 1000
     end
-    memory.set_state(key, z)
-    return z
+    return _window_z_counter
 end
 
 function M.panel(options, children_fn)
     options = options or {}
     local bg = options.backgroundColor or theme.visuals.colors.bg_fill.secondary
-    local padding = options.padding or 10
+    local padding = options.padding or theme.spacing.panel_padding
+    local id = interact.create_id_with_prefix("panel", nil, options)
 
-    llay.Element({
-        id = id_sys.get("panel", nil, options.id),
+    layout.element({
+        id = id,
         backgroundColor = bg,
         layout = {
             sizing = options.width and { width = options.width } or { width = "GROW", height = "GROW" },
             padding = {padding, padding, padding, padding},
-            childGap = theme.spacing.item_spacing.medium,
+            childGap = theme.spacing.gap.sm,
             layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM
         }
     }, children_fn)
+
+    return id
 end
 
--- Helper for window control buttons (using new kernel primitives and flat style API)
-local function window_button(id_suffix, parent_id, label, memory_key, state_var)
-    local btn_id = llay.ID(parent_id .. id_suffix)
+-- Helper for window control buttons
+local function window_button(id_suffix, parent_id, label, click_handler)
+    local btn_id = interact.create_id_with_prefix("winbtn", parent_id._key .. id_suffix, {})
 
-    -- Use kernel button primitive
-    local btn = kernel.button(btn_id.id)
+    -- Check interaction
+    local btn_state = interact.check(btn_id)
 
-    -- Determine visual state
     local visual_state = "inactive"
-    if btn.hovered then visual_state = "hovered"
-    elseif btn.held then visual_state = "active" end
+    if btn_state.hovered then visual_state = "hovered"
+    elseif btn_state.active then visual_state = "active" end
 
-    -- Use new flat style API
     local style = theme.interact(visual_state, { enabled = true, focused = false })
 
-    llay.Element({
+    layout.element({
         id = btn_id,
         backgroundColor = style.bg_color,
         cornerRadius = theme.visuals.corner_radius.tiny,
@@ -66,123 +68,86 @@ local function window_button(id_suffix, parent_id, label, memory_key, state_var)
         })
     end)
 
-    return btn.clicked
+    if btn_state.clicked and click_handler then
+        click_handler()
+    end
+
+    return btn_state.clicked
 end
 
 function M.window(title, options, children_fn)
     options = options or {}
-    local id = id_sys.get("window", title, options.id)
-    local key_base = options.id or tostring(id.id)
-    local id_num = id.id
 
-    -- Check if window is closed
-    local is_open_key = key_base .. "_open"
-    local is_open = memory.get_state(is_open_key, true)
+    -- Generate ID
+    local id = interact.create_id_with_prefix("window", title, options)
+    local key_base = "window_" .. id._key
 
-    -- Check if window is collapsed/minimized
-    local is_collapsed_key = key_base .. "_collapsed"
-    local is_collapsed = memory.get_state(is_collapsed_key, false)
+    -- Scoped state
+    local win_state = state.scope(key_base)
 
-    -- Allow external control via options.open
+    local is_open = win_state.persistent("open", true)
+    local is_collapsed = win_state.persistent("collapsed", false)
+    local pos = win_state.persistent("pos", options.default_pos or { x = 100, y = 100 })
+    local size = win_state.persistent("size", options.size or { width = 300, height = 200 })
+    local z_index = win_state.persistent("z_index", options.z_index or 50)
+
+    -- External control
     if options.open ~= nil then
         is_open = options.open
-        memory.set_state(is_open_key, is_open)
+        win_state.set_persistent("open", is_open)
     end
 
-    -- If closed and not in preview mode, don't render
     if not is_open and not options.preview then
-        return is_open, is_collapsed
+        return is_open, is_collapsed, id
     end
 
-    -- Window state (using memory instead of FSM)
-    local pos_key = key_base .. "_pos"
-    local size_key = key_base .. "_size"
-    local z_index_key = key_base .. "_z_index"
-    local is_moving_key = key_base .. "_is_moving"
-    local drag_start_pos_key = key_base .. "_drag_start_pos"
-    local drag_start_mouse_key = key_base .. "_drag_start_mouse"
+    -- Interactions (BEFORE element declaration)
+    local titlebar_id = interact.create_id_with_prefix("titlebar", id._key .. "_titlebar", {})
+    local tb_state = interact.check(titlebar_id)
 
-    local pos = memory.get_state(pos_key, options.default_pos or { x = 100, y = 100 })
-    local size = memory.get_state(size_key, options.size or { width = 300, height = 200 })
-    local z_index = memory.get_state(z_index_key, options.z_index or 50)
-    local is_moving = memory.get_state(is_moving_key, false)
-
-    -- Bring to front if pressed anywhere within the window (including children).
-    if options.floating and kernel.pressed_within(id_num) then
-        z_index = next_window_z()
-        memory.set_state(z_index_key, z_index)
+    if tb_state.active then
+        local ptr = interact.pointer()
+        pos.x = pos.x + ptr.dx
+        pos.y = pos.y + ptr.dy
+        win_state.set_persistent("pos", pos)
     end
 
-    -- Title bar ID for interaction
-    local tb_id = llay.ID(key_base .. "_titlebar")
-    local tb_id_num = tb_id.id
-
-    -- Use kernel drag primitive for window movement
-    local tb_drag = kernel.drag(tb_id_num)
-
-    -- Start moving on titlebar press
-    if tb_drag.pressed then
-        memory.set_state(is_moving_key, true)
-        memory.set_state(drag_start_pos_key, { x = pos.x, y = pos.y })
-        memory.set_state(drag_start_mouse_key, { x = kernel.pointer_pos().x, y = kernel.pointer_pos().y })
-        is_moving = true
-    end
-
-    -- Update position while moving
-    if is_moving then
-        local drag_start = memory.get_state(drag_start_pos_key, pos)
-        local mouse_start = memory.get_state(drag_start_mouse_key, kernel.pointer_pos())
-        local curr_mouse = kernel.pointer_pos()
-        pos = {
-            x = drag_start.x + (curr_mouse.x - mouse_start.x),
-            y = drag_start.y + (curr_mouse.y - mouse_start.y)
-        }
-        memory.set_state(pos_key, pos)
-
-        -- Stop moving on release
-        if tb_drag.released then
-            memory.set_state(is_moving_key, false)
+    -- Bring to front on press
+    if options.floating then
+        local win_interact = interact.check(id, { capture = false })
+        if win_interact.pressed then
+            z_index = next_window_z()
+            win_state.set_persistent("z_index", z_index)
         end
     end
 
-    -- Floating Logic
-    local floating_props = nil
-    if options.floating then
-        floating_props = {
-            attachTo = llay.FloatingAttachToElement.ROOT,
-            offset = pos,
-            zIndex = z_index,
-            pointerCaptureMode = llay.PointerCapture.CAPTURE
-        }
-    end
-
-    -- Window Container
-    llay.Element({
+    -- Window element
+    layout.element({
         id = id,
         backgroundColor = theme.visuals.colors.bg_fill.primary,
         cornerRadius = theme.visuals.corner_radius.medium,
-        border = {
-            width = 1,
-            color = theme.visuals.colors.fg_stroke.border
-        },
+        border = { width = 1, color = theme.visuals.colors.fg_stroke.border },
         layout = {
-            sizing = size or { width = 300, height = "FIT" },
+            sizing = size,
             layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
             childGap = 0
         },
-        floating = floating_props
+        floating = options.floating and {
+            offset = pos,
+            zIndex = z_index
+        } or nil
     }, function()
-        llay.Element({
-            id = tb_id,
+        -- Title bar
+        layout.element({
+            id = titlebar_id,
             backgroundColor = theme.visuals.colors.bg_fill.header,
             layout = {
                 sizing = { width = "GROW", height = "FIT" },
-                padding = { 8, 4, 8, 4 },
+                padding = { theme.spacing.padding.sm, theme.spacing.padding.xs, theme.spacing.padding.sm, theme.spacing.padding.xs },
                 layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
                 childAlignment = { x = llay.AlignX.LEFT, y = llay.AlignY.CENTER }
             }
         }, function()
-            -- Title text
             llay.Text(title, {
                 color = theme.visuals.colors.fg_stroke.text.primary,
                 fontSize = theme.text_styles.heading_3 and theme.text_styles.heading_3.size or 14,
@@ -194,98 +159,93 @@ function M.window(title, options, children_fn)
                 layout = { sizing = { width = "GROW", height = 1 } }
             }, function() end)
 
-            -- Collapse/Minimize button
+            -- Collapse button
             if options.collapsible ~= false then
-                if window_button("_collapse", key_base, is_collapsed and "▾" or "▴") then
+                window_button("_collapse", id, is_collapsed and "▾" or "▴", function()
                     is_collapsed = not is_collapsed
-                    memory.set_state(is_collapsed_key, is_collapsed)
-                end
+                    win_state.set_persistent("collapsed", is_collapsed)
+                end)
             end
 
             -- Close button
             if options.closable ~= false then
-                if window_button("_close", key_base, "×") then
-                    memory.set_state(is_open_key, false)
+                window_button("_close", id, "×", function()
+                    win_state.set_persistent("open", false)
                     is_open = false
-                end
+                end)
             end
         end)
 
-        -- Body (only show if not collapsed)
+        -- Body
         if (is_open or options.preview) and not is_collapsed then
             llay.Element({
                 id = llay.ID_LOCAL("body"),
                 layout = {
                     sizing = { width = "GROW", height = options.body_height or "FIT" },
                     padding = { theme.spacing.window_margin, theme.spacing.window_margin, theme.spacing.window_margin, theme.spacing.window_margin },
-                    childGap = theme.spacing.item_spacing.medium,
+                    childGap = theme.spacing.gap.sm,
                     layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM
                 }
             }, children_fn)
         end
     end)
 
-    return is_open, is_collapsed
+    return is_open, is_collapsed, id
 end
 
 function M.scroll_area(options, children_fn)
     options = options or {}
-    local id = id_sys.get("scroll_area", nil, options.id)
-    local id_num = id.id
+    local id = interact.create_id_with_prefix("scroll", nil, options)
     local width = options.width or "GROW"
     local height = options.height or "GROW"
+    local s = theme.spacing
     local show_scrollbar = (options.scrollbar ~= false)
-    local sb_width = options.scrollbar_width or 12
+    local sb_width = options.scrollbar_width or s.scrollbar.width
 
     -- Get viewport rect from previous frame
-    local viewport_rect = llay.get_rect(id_num)
+    local viewport_rect = layout.get_rect(id)
     if not viewport_rect.found then
         viewport_rect = { x = 0, y = 0, width = 0, height = 0 }
     end
 
-    -- Get content size from previous frame (stored in memory by scroll system)
-    local content_size_key = id_num .. "_scroll_content_size"
-    local content_size = memory.get_state(content_size_key, { width = 0, height = 0 })
+    -- State for content size
+    local scroll_state = state.scope("scroll_" .. id._key)
+    local content_size = scroll_state.persistent("content_size", { width = 0, height = 0 })
 
-    -- Update scroll state with llui.scroll
-    local wheel = kernel.wheel()
-    local scroll_result = scroll.update(id_num, viewport_rect, content_size, {
+    -- Update scroll state
+    local wheel = interact.wheel()
+    local scroll_result = scroll.update(id, viewport_rect, content_size, {
         wheel_x = wheel.x,
         wheel_y = wheel.y
     })
     local scroll_offset = scroll_result.offset
 
-    -- Measure content by rendering to a measurement element first
-    -- We need content size to know how much we can scroll
-    -- Store children_fn for measurement
-    local measured_content_size = { width = 0, height = 0 }
-
-    llay.Element({
+    layout.element({
         layout = {
             sizing = { width = width, height = height },
             layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
             childGap = 0,
         },
     }, function()
-        -- Measurement pass - render children to get content size
+        -- Measurement pass
         llay.Element({
             id = llay.IDI_LOCAL("measure", 0),
             layout = {
                 sizing = { width = "GROW", height = "GROW" },
                 layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
-                childGap = theme.spacing.item_spacing.medium,
+                childGap = s.gap.sm,
             },
         }, function()
             children_fn()
         end)
 
         -- Actual clipped scroll container
-        llay.Element({
+        layout.element({
             id = id,
             layout = {
                 sizing = { width = "GROW", height = "GROW" },
                 layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
-                childGap = theme.spacing.item_spacing.medium,
+                childGap = s.gap.sm,
             },
             clip = {
                 vertical = true,
@@ -295,23 +255,23 @@ function M.scroll_area(options, children_fn)
         }, children_fn)
 
         if show_scrollbar then
-            scrollbar.v_scrollbar(id_num, {
-                id_base = options.id or ("scroll_area_" .. id.id),
+            scrollbar.v_scrollbar(id, {
+                id_base = options.id or ("scroll_area_" .. id._key),
                 width = sb_width,
                 always_show = options.always_show_scrollbar,
             })
         end
     end)
 
-    -- After layout, we would ideally get content size, but in immediate mode
-    -- we use the previous frame's measurement. For now, update with estimated size.
-    -- A more robust solution would use llay.get_scroll_info_for until fully migrated.
+    -- Update content size from layout info
     if llay.get_scroll_info_for then
-        local info = llay.get_scroll_info_for(id_num)
+        local info = llay.get_scroll_info_for(id._llay_id)
         if info and info.found then
-            memory.set_state(content_size_key, info.contentSize)
+            scroll_state.set_persistent("content_size", info.contentSize)
         end
     end
+
+    return id
 end
 
 return M

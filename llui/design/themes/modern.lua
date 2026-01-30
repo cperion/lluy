@@ -1,72 +1,55 @@
 local palette = require("llui.design.palette")
-local p = palette.Primitives
+local z = palette.Zinc
+local n = palette.Neutral
+local a = palette.Accents
 
 local M = {}
 
--- Helper functions
-local function rgba(r, g, b, a)
-    return { r, g, b, a or 255 }
-end
-
-local function Stroke(width, color)
-    return { width = width, color = color }
-end
+-- Factory Helpers
+local function rgba(r, g, b, a) return { r, g, b, a or 255 } end
+local function Stroke(width, color) return { width = width, color = color } end
 
 local function WidgetVisuals(args, defaults)
     defaults = defaults or {}
     return {
-        bg_fill       = args.bg_fill or defaults.bg_fill or p.Transparent,
-        weak_bg_fill  = args.weak_bg_fill or defaults.weak_bg_fill or p.Transparent,
-        bg_stroke     = args.bg_stroke or defaults.bg_stroke or Stroke(0, p.Transparent),
-        fg_stroke     = args.fg_stroke or defaults.fg_stroke or Stroke(1, {0,0,0,255}),
-        corner_radius = args.corner_radius or defaults.corner_radius or 2,
-        expansion     = args.expansion or defaults.expansion or 0,
+        bg_fill       = args.bg_fill or defaults.bg_fill or palette.Primitives.Transparent,
+        bg_stroke     = args.bg_stroke or defaults.bg_stroke or Stroke(0, palette.Primitives.Transparent),
+        fg_stroke     = args.fg_stroke or defaults.fg_stroke or Stroke(1, n.Black),
+        corner_radius = args.corner_radius or defaults.corner_radius or 6,
+        expansion     = args.expansion or 0,
     }
 end
 
--- 1. FACTORIES
-
 local function create_visuals(is_dark)
-    local bg_prim, bg_sec, bg_input, bg_button
-    local border, text_prim, text_sec, text_dis
-    local accent = p.Blue
-
-    if is_dark then
-        bg_prim   = p.Midnight    -- Slate-900
-        bg_sec    = p.DeepSlate   -- Slate-800
-        bg_input  = {10, 15, 30, 255} -- Darker than Midnight
-        bg_button = p.Slate       -- Slate-600 (or close)
-        
-        border    = p.Slate       -- Slate-600
-        text_prim = p.White
-        text_sec  = p.Silver      -- Slate-300
-        text_dis  = p.Slate       -- Slate-600
-    else
-        bg_prim   = p.White
-        bg_sec    = p.Snow        -- Slate-50
-        bg_input  = p.White
-        bg_button = p.White -- Ghost buttons mostly
-        
-        border    = p.Silver      -- Slate-300
-        text_prim = p.Midnight    -- Slate-900
-        text_sec  = p.Slate       -- Slate-600
-        text_dis  = p.CoolSlate   -- Slate-400
-    end
+    -- Surface Hierarchy
+    local app_bg   = is_dark and z[950] or n.White
+    local panel_bg = is_dark and z[900] or z[50] 
+    local card_bg  = is_dark and z[800] or n.White
+    local input_bg = is_dark and z[950] or n.White
+    
+    -- Interaction Colors
+    local border_col = is_dark and z[700] or z[200]
+    local hover_bg   = is_dark and z[700] or z[100]
+    
+    -- Text Hierarchy (High Contrast for readability)
+    local text_prim = is_dark and z[50] or z[900]
+    local text_sec  = is_dark and z[400] or z[500]
+    local text_dis  = is_dark and z[600] or z[300]
 
     return {
         colors = {
             bg_fill = {
-                primary   = bg_prim,
-                secondary = bg_sec,
-                button    = bg_button,
-                card      = bg_sec,
-                input     = bg_input,
-                header    = bg_sec,
-                track     = bg_input,
+                primary   = app_bg,
+                secondary = panel_bg,
+                card      = card_bg,
+                input     = input_bg,
+                header    = panel_bg,
+                button    = is_dark and z[800] or n.White,
+                track     = is_dark and z[900] or z[200],
             },
             fg_stroke = {
-                border  = border,
-                divider = border,
+                border  = border_col,
+                divider = border_col,
                 icon    = text_sec,
                 text    = {
                     primary   = text_prim,
@@ -74,130 +57,85 @@ local function create_visuals(is_dark)
                     disabled  = text_dis,
                 }
             },
-            accent = {
-                blue   = p.Blue,
-                green  = p.Green,
-                red    = p.Red,
-                orange = p.Orange,
-            },
-            midnight = is_dark and p.Blue or p.BrightBlue, -- Selection tint
-            transparent = p.Transparent,
+            midnight = is_dark and a.Blue.Base or a.Blue.Base, -- Focus ring color
+            transparent = palette.Primitives.Transparent,
         },
         shadows = {
-            small  = { offset = { x = 0, y = 2 }, color = rgba(0, 0, 0, 40) },
-            medium = { offset = { x = 0, y = 8 }, color = rgba(0, 0, 0, 60) },
-            large  = { offset = { x = 0, y = 16 }, color = rgba(0, 0, 0, 80) },
+            small  = { offset = { x = 0, y = 1 }, color = rgba(0, 0, 0, 12) },
+            medium = { offset = { x = 0, y = 4 }, color = rgba(0, 0, 0, 24) },
+            large  = { offset = { x = 0, y = 10 }, color = rgba(0, 0, 0, 48) },
         },
         corner_radius = {
-            none   = 0,
             tiny   = 4,
             small  = 6,
             medium = 8,
             large  = 12,
-            xlarge = 16,
-            full   = 9999
-        },
-        strokes = {
-            width = {
-                none     = 0,
-                hairline = 0.5,
-                thin     = 1,
-                medium   = 1.5,
-                thick    = 2,
-                heavy    = 3
-            }
         }
     }
 end
 
 local function create_widgets(is_dark)
-    -- MODERN THEME LOGIC
-    -- Dark: Ghost/Subtle backgrounds, Bright Blue accents
-    -- Light: Clean White/Gray backgrounds, Blue accents, Soft Shadows
+    local v = create_visuals(is_dark).colors
+    local border_norm = v.fg_stroke.border
+    local border_active = is_dark and z[500] or z[400]
     
-    local vis = create_visuals(is_dark).colors
-    local c = vis -- shorthand
-    
-    local bg_norm, bg_hov, bg_act
-    local fg_norm, fg_hov, fg_act
-    local border_norm, border_hov
-    
-    if is_dark then
-        -- Dark Mode States
-        bg_norm   = p.DeepSlate   -- Slate-800
-        bg_hov    = p.Slate       -- Slate-600
-        bg_act    = p.Blue        -- Blue-600
-        
-        fg_norm   = p.Silver      -- Slate-300
-        fg_hov    = p.White
-        fg_act    = p.White
-        
-        border_norm = p.Slate
-        border_hov  = p.CoolSlate
-    else
-        -- Light Mode States
-        bg_norm   = p.White
-        bg_hov    = p.Ghost       -- Slate-100
-        bg_act    = p.FaintBlue   -- Blue-100
-        
-        fg_norm   = p.Slate       -- Slate-600
-        fg_hov    = p.Midnight    -- Slate-900
-        fg_act    = p.Blue        -- Blue-600
-        
-        border_norm = p.Silver    -- Slate-300
-        border_hov  = p.CoolSlate -- Slate-400
-    end
-    
-    local corner = 6 -- Rounded modern look
+    -- Button Logic:
+    -- Dark: Dark Gray surface -> Lighter on hover
+    -- Light: White surface with border -> Gray on hover (Ghost style)
+    local btn_bg      = is_dark and z[800] or n.White
+    local btn_bg_hov  = is_dark and z[700] or z[50]
+    local btn_bg_act  = is_dark and z[600] or z[100]
+    local btn_fg      = v.fg_stroke.text.primary
 
     return {
+        -- Static elements (Panels, Labels)
         noninteractive = WidgetVisuals({
-            weak_bg_fill  = c.bg_fill.primary,
-            bg_fill       = c.bg_fill.primary,
-            bg_stroke     = Stroke(1, c.fg_stroke.border),
-            fg_stroke     = Stroke(1, c.fg_stroke.text.disabled),
-            corner_radius = corner
+            bg_fill       = v.bg_fill.secondary,
+            bg_stroke     = Stroke(1, v.fg_stroke.border),
+            fg_stroke     = Stroke(1, v.fg_stroke.text.secondary),
+            corner_radius = 6
         }),
 
+        -- Idle Interactive (Buttons, Inputs)
         inactive = WidgetVisuals({
-            weak_bg_fill  = is_dark and p.Transparent or p.White,
-            bg_fill       = bg_norm,
+            bg_fill       = btn_bg,
             bg_stroke     = Stroke(1, border_norm),
-            fg_stroke     = Stroke(1, fg_norm),
-            corner_radius = corner
+            fg_stroke     = Stroke(1, btn_fg),
+            corner_radius = 6
         }),
 
+        -- Hover State: Subtle brightness shift, no shape change
         hovered = WidgetVisuals({
-            weak_bg_fill  = bg_hov,
-            bg_fill       = bg_hov,
-            bg_stroke     = Stroke(1, border_hov),
-            fg_stroke     = Stroke(1, fg_hov),
-            corner_radius = corner,
-            expansion     = 0 -- No expansion in modern flat UI usually
+            bg_fill       = btn_bg_hov,
+            bg_stroke     = Stroke(1, is_dark and z[600] or z[300]),
+            fg_stroke     = Stroke(1, btn_fg),
+            corner_radius = 6,
+            expansion     = 0
         }),
 
+        -- Active/Pressed: "Pushed in" feel via darker fill
         active = WidgetVisuals({
-            weak_bg_fill  = bg_act,
-            bg_fill       = bg_act,
-            bg_stroke     = Stroke(1, is_dark and p.Blue or p.Blue),
-            fg_stroke     = Stroke(1, fg_act),
-            corner_radius = corner
+            bg_fill       = btn_bg_act,
+            bg_stroke     = Stroke(1, border_active),
+            fg_stroke     = Stroke(1, btn_fg),
+            corner_radius = 6
         }),
 
+        -- Open/Active Menu
         open = WidgetVisuals({
-            weak_bg_fill  = bg_hov,
-            bg_fill       = c.bg_fill.secondary,
-            bg_stroke     = Stroke(1, border_norm),
-            fg_stroke     = Stroke(1, fg_hov),
-            corner_radius = corner
+            bg_fill       = btn_bg_hov,
+            bg_stroke     = Stroke(1, border_active),
+            fg_stroke     = Stroke(1, btn_fg),
+            corner_radius = 6
         })
     }
 end
 
 local function create_selection(is_dark)
+    -- Professional Blue Selection
     return {
-        bg_fill = is_dark and p.Blue or p.FaintBlue,
-        stroke  = Stroke(1, p.BrightBlue)
+        bg_fill = is_dark and a.Blue.Deep or a.Blue.Pale,
+        stroke  = Stroke(1, a.Blue.Base)
     }
 end
 

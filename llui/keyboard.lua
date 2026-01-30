@@ -1,4 +1,4 @@
-local kernel = require("llui.kernel")
+local interact = require("llui.interact")
 
 local M = {}
 
@@ -75,7 +75,7 @@ function M.update()
 
         -- Escape to blur
         if backend.IsKeyPressed(M.Key.ESCAPE) then
-            kernel.clear_focus()
+            interact.focus(nil)
         end
     end
     -- Love2D keyboard handling is done through events in love.keypressed
@@ -122,7 +122,7 @@ function M.process_key_pressed(key, scancode, isrepeat)
         
         -- Escape to blur
         if key_code == M.Key.ESCAPE then
-            kernel.clear_focus()
+            interact.focus(nil)
         end
     end
 end
@@ -173,18 +173,18 @@ end
 function M.next_focus()
     -- TODO: Implement focus order traversal
     -- For now, just blur
-    kernel.clear_focus()
+    interact.focus(nil)
 end
 
 function M.prev_focus()
     -- TODO: Implement reverse focus order traversal
     -- For now, just blur
-    kernel.clear_focus()
+    interact.focus(nil)
 end
 
 -- Route keyboard event to focused element
 function M.route_to_focused(event)
-    local focused_id = kernel.get_focused()
+    local focused_id = interact.is_focused()
     if focused_id then
         -- Return the focused element ID and the event
         return focused_id, event

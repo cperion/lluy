@@ -1,83 +1,87 @@
 local llay = require("init")
+local layout = require("llui.layout")
 local theme = require("llui.design.theme")
-local id_sys = require("llui.id")
 local M_sel = require("llui.widgets.selectable")
 local atoms = require("llui.widgets.atoms")
-local memory = require("llui.memory")
-local kernel = require("llui.kernel")
+local state = require("llui.state")
+local interact = require("llui.interact")
 
--- ComboBox using kernel primitives (no FSMs)
 local M = {}
 
 function M.combo_box(label, current_value, options_list, options)
     options = options or {}
-    local id = id_sys.get("combo", label, options.id)
-    local id_num = id_sys.to_number(id)
 
-    local width = options.width or 120
+    -- Generate IDs
+    local id = interact.create_id_with_prefix("combo", label, options)
+    local trigger_id = interact.create_id_with_prefix("combo_trigger", id._key .. "_trigger", {})
+    local popup_id = interact.create_id_with_prefix("combo_popup", id._key .. "_popup", {})
 
-    -- Menu state (using memory instead of FSM)
-    local is_open_key = id_num .. "_is_open"
-    local is_open = memory.get_state(is_open_key, false)
+    local s = theme.spacing
+    local width = options.width or s.combo.width
 
-    local trigger_id = llay.ID(id_num .. "_trigger")
-    local trigger_id_num = id_sys.to_number(trigger_id)
-    local trigger_rect = {x=0, y=0, width=0, height=0}
+    -- State (scoped to this combobox)
+    local combo_state = state.scope("combo_" .. id._key)
+    local is_open = combo_state.local_key("is_open", false)
 
-    -- Use kernel button primitive for trigger
-    local btn = kernel.button(trigger_id_num)
+    -- CRITICAL FIX: Process interactions FIRST, before declaring elements
+    -- This ensures state changes are visible during element declaration
 
-    llay.Element({
+    local trigger_state = interact.check(trigger_id, { enabled = true })
+
+    -- Toggle on click
+    if trigger_state.clicked then
+        is_open = not is_open
+        combo_state.set_local("is_open", is_open)
+    end
+
+    -- Close on outside click
+    if is_open and interact.pressed_outside({trigger_id, popup_id}) then
+        is_open = false
+        combo_state.set_local("is_open", false)
+    end
+
+    -- Close on escape
+    if is_open and interact.key_pressed(interact.Key.ESCAPE) then
+        is_open = false
+        combo_state.set_local("is_open", false)
+    end
+
+    -- Now declare elements with the CORRECT is_open value
+    layout.element({
         layout = {
             layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
-            childGap = 8,
+            childGap = s.gap.sm,
             sizing = { width = "FIT", height = "FIT" },
             childAlignment = { y = llay.AlignY.CENTER }
         }
     }, function()
         if label and label ~= "" then
-            llay.Text(label, { fontSize = theme.text_styles.body.size, color = theme.visuals.colors.fg_stroke.text.primary })
+            llay.Text(label, {
+                fontSize = theme.text_styles.body.size,
+                color = theme.visuals.colors.fg_stroke.text.primary
+            })
         end
 
-        -- Get element rect for popup positioning
-        local rect = llay.get_rect(trigger_id_num)
-        if rect.found then
-            trigger_rect = rect
-        end
+        -- Trigger button
+        local visual = is_open and "open" or "inactive"
+        local style = theme.interact(visual, { enabled = true })
 
-        -- Toggle menu on click
-        if btn.clicked then
-            is_open = not is_open
-            memory.set_state(is_open_key, is_open)
-        end
-
-        -- Determine visual state
-        local visual_state = "inactive"
-        if btn.hovered then visual_state = "hovered"
-        elseif btn.held then visual_state = "active" end
-        if is_open then visual_state = "open" end
-
-        -- Use new flat style API with focus support
-        local focused = kernel.is_focused(trigger_id_num)
-        local style = theme.interact(visual_state, { enabled = true, focused = focused })
-
-        llay.Element({
+        layout.element({
             id = trigger_id,
             backgroundColor = style.bg_color,
             cornerRadius = style.corner_radius,
             border = { width = style.border_width, color = style.border_color },
             layout = {
-                sizing = { width = width, height = 24 },
+                sizing = { width = width, height = s.component.md },
                 layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
-                padding = { 8, 0, 8, 0 },
+                padding = { s.padding.sm, 0, s.padding.sm, 0 },
                 childAlignment = { y = llay.AlignY.CENTER },
-                childGap = 4
+                childGap = s.gap.xs
             }
         }, function()
-            -- Value
+            -- Value text
             llay.Element({ layout = { sizing = { width = "GROW", height = "FIT" } } }, function()
-                 local txt = current_value and tostring(current_value) or "Select..."
-                 llay.Text(txt, {
+                llay.Text(tostring(current_value or "Select..."), {
                     fontSize = theme.text_styles.body.size,
                     color = style.text_color
                 })
@@ -86,108 +90,53 @@ function M.combo_box(label, current_value, options_list, options)
             -- Arrow
             llay.Custom({
                 id = llay.ID_LOCAL("arrow"),
-                layout = { sizing = { width = 10, height = 10 } }
+                layout = { sizing = { width = s.icon.sm, height = s.icon.sm } }
             }, function(rect, painter)
-                atoms.arrow(
-                    {x=rect.x+rect.width/2, y=rect.y+rect.height/2},
-                    8,
-                    "down",
-                    style.text_color,
-                    painter
-                )
+                atoms.arrow({x=rect.x+rect.width/2, y=rect.y+rect.height/2}, s.icon.xs, "down", style.text_color, painter)
             end)
+
+            -- Popup (only if is_open is true)
+            if is_open then
+                layout.element({
+                    id = popup_id,
+                    layout = {
+                        sizing = { width = width, height = "FIT" },
+                        layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
+                        padding = s.padding.xs,
+                        childGap = s._1
+                    },
+                    floating = {
+                        zIndex = 30000,
+                        offset = { x = 0, y = s.component.md + s._1 }
+                    }
+                }, function()
+                    -- Popup background
+                    llay.Custom({
+                        id = llay.ID_LOCAL("bg"),
+                        layout = { sizing = { width = "GROW", height = "GROW" } }
+                    }, function(r, p)
+                        atoms.popup(r, p, {
+                            bg_color = theme.visuals.colors.bg_fill.primary,
+                            border_color = theme.visuals.colors.fg_stroke.border,
+                            border_width = 1,
+                            corner_radius = theme.visuals.corner_radius.small
+                        })
+                    end)
+
+                    -- Options
+                    for _, opt in ipairs(options_list) do
+                        if M_sel.selectable(opt, opt == current_value) then
+                            current_value = opt
+                            -- Close on selection
+                            combo_state.set_local("is_open", false)
+                        end
+                    end
+                end)
+            end
         end)
-
-        -- Handle focus on click
-        if btn.clicked and options.focusable ~= false then
-            kernel.set_focus(trigger_id_num)
-            focused = true
-        end
-
-        -- Toggle open on Enter/Space when focused
-        if focused and (kernel.is_key_pressed(kernel.Key.ENTER) or kernel.is_key_pressed(kernel.Key.SPACE)) then
-            is_open = not is_open
-            memory.set_state(is_open_key, is_open)
-        end
-
-        -- Handle escape to close
-        if is_open and kernel.is_key_pressed(kernel.Key.ESCAPE) then
-            is_open = false
-            memory.set_state(is_open_key, false)
-        end
-
-        -- Keyboard navigation when open
-        if is_open and focused then
-            local current_idx = 0
-            for i, opt in ipairs(options_list) do
-                if opt == current_value then
-                    current_idx = i
-                    break
-                end
-            end
-
-            if kernel.is_key_pressed(kernel.Key.DOWN) or kernel.is_key_pressed(kernel.Key.RIGHT) then
-                current_idx = current_idx + 1
-                if current_idx > #options_list then current_idx = 1 end
-                current_value = options_list[current_idx]
-            elseif kernel.is_key_pressed(kernel.Key.UP) or kernel.is_key_pressed(kernel.Key.LEFT) then
-                current_idx = current_idx - 1
-                if current_idx < 1 then current_idx = #options_list end
-                current_value = options_list[current_idx]
-            end
-        end
     end)
 
-    -- Close on outside click (using kernel.outside_pressed)
-    if is_open and kernel.outside_pressed({trigger_id_num, id_num}) then
-        is_open = false
-        memory.set_state(is_open_key, false)
-    end
-
-    -- Only show popup if trigger_rect is valid
-    if is_open and trigger_rect.width > 0 then
-         local r = trigger_rect
-         local pos_x = r.x
-         local pos_y = r.y + r.height
-
-         llay.Element({
-             id = llay.ID(id_num .. "_popup"),
-             layout = {
-                 sizing = { width = width, height = "FIT" },
-                 layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
-                 padding = 2,
-                 childGap = 1
-             },
-             floating = {
-                 attachTo = llay.FloatingAttachToElement.ROOT,
-                 zIndex = 30000,
-                 offset = { x = pos_x, y = pos_y + 2 }
-             }
-         }, function()
-             llay.Custom({
-                id = llay.ID_LOCAL("bg"),
-                layout = { sizing = { width = "GROW", height = "GROW" } }
-            }, function(rect, painter)
-                atoms.popup(rect, painter, {
-                    bg_color = theme.visuals.colors.bg_fill.primary,
-                    border_color = theme.visuals.colors.fg_stroke.border,
-                    border_width = 1,
-                    corner_radius = theme.visuals.corner_radius.small
-                })
-            end)
-
-             for _, opt in ipairs(options_list) do
-                 if M_sel.selectable(opt, opt == current_value, { id = id_num .. "_opt_" .. opt }) then
-                     current_value = opt
-                     is_open = false
-                     memory.set_state(is_open_key, false)
-                 end
-             end
-         end)
-    end
-
-    kernel.set_last_item(trigger_id_num)
-    return current_value
+    return current_value, id
 end
 
 return M

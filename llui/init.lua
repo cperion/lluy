@@ -1,17 +1,22 @@
+-- Llui Main Module
+-- Coordinates layout, interaction, and rendering
+
 local llay = require("init")
 local renderer = require("llui.renderer")
-local id_sys = require("llui.id")
-local memory = require("llui.memory")
+local layout = require("llui.layout")
+local state = require("llui.state")
 local keyboard = require("llui.keyboard")
-local kernel = require("llui.kernel")
+local interact = require("llui.interact")
 local scroll = require("llui.scroll")
 
 local M = {}
 
 -- Export modules
+M.layout = layout
+M.interact = interact
 M.keyboard = keyboard
-M.kernel = kernel
 M.scroll = scroll
+M.state = state
 
 -- Active backend reference
 local active_backend = nil
@@ -41,7 +46,7 @@ function M.init(width, height, capacity, font_path, backend_name)
         -- Default to raylib for backwards compatibility
         M.set_backend("raylib")
     end
-    
+
     capacity = capacity or 1024 * 1024 * 4
     llay.init(capacity, {width=width, height=height})
 
@@ -60,13 +65,13 @@ function M.init(width, height, capacity, font_path, backend_name)
 end
 
 function M.begin_frame(input_state)
-    id_sys.begin_frame()
-    memory.begin_frame()
+    -- Reset frame-scoped systems
+    state.begin_frame()
     keyboard.update()
 
     -- Input state can be passed directly (Love2D) or collected from backend (Raylib)
     local mp, down, wheel, dt, keys_pressed, keys_down, chars_pressed
-    
+
     if input_state then
         -- Love2D style: input passed directly
         mp = input_state.mouse_pos or { x = 0, y = 0 }
@@ -83,13 +88,13 @@ function M.begin_frame(input_state)
         down = raylib.IsMouseButtonDown(0)
         wheel = { x = 0, y = raylib.GetMouseWheelMove() }
         dt = raylib.GetFrameTime()
-        
+
         keys_pressed = {}
         keys_down = {}
         chars_pressed = {}
-        
+
         -- Check for key presses
-        for key_name, key_code in pairs(kernel.Key) do
+        for key_name, key_code in pairs(interact.Key) do
             if raylib.IsKeyPressed(key_code) then
                 keys_pressed[key_code] = true
             end
@@ -97,7 +102,7 @@ function M.begin_frame(input_state)
                 keys_down[key_code] = true
             end
         end
-        
+
         -- Collect character input
         while true do
             local char = raylib.GetCharPressed()
@@ -115,11 +120,20 @@ function M.begin_frame(input_state)
     -- Update core pointer state
     llay.set_pointer_state(mp.x, mp.y, down)
 
-    -- Update Interaction Kernel
-    kernel.update(mp, delta, down, wheel, keys_pressed, keys_down, chars_pressed)
+    -- Update interaction system (includes ID counter reset and hit testing)
+    interact.begin_frame({
+        mouse = { x = mp.x, y = mp.y, down = down },
+        wheel = wheel,
+        keys_pressed = keys_pressed,
+        keys_down = keys_down,
+        chars_pressed = chars_pressed
+    })
 
     -- Update previous mouse position
     _prev_mouse_pos = { x = mp.x, y = mp.y }
+
+    -- Begin layout frame
+    layout.begin_frame()
 
     -- Begin scroll frame
     scroll.begin_frame()
@@ -135,7 +149,7 @@ function M.begin_frame(input_state)
 end
 
 function M.end_frame()
-    local cmds = llay.end_layout()
+    local cmds = layout.end_frame()
     renderer.render(cmds)
 end
 
