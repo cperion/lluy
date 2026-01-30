@@ -43,8 +43,16 @@ function M.render(commands)
         local cmd = commands.internalArray[i]
         local b = cmd.boundingBox
 
-        -- Pass raw float coordinates; backend handles pixel snapping if needed.
-        local rx, ry, rw, rh = b.x, b.y, b.width, b.height
+        -- Snap bounding box to pixel grid to avoid 1px seams from subpixel sampling.
+        -- Round both edges (start and end) then recompute size so fill and stroke
+        -- share identical integer geometry.
+        local rx_f, ry_f, rw_f, rh_f = b.x, b.y, b.width, b.height
+        local sx = math.floor(rx_f + 0.5)
+        local sy = math.floor(ry_f + 0.5)
+        local ex = math.floor(rx_f + rw_f + 0.5)
+        local ey = math.floor(ry_f + rh_f + 0.5)
+        local rx, ry = sx, sy
+        local rw, rh = math.max(0, ex - sx), math.max(0, ey - sy)
 
         if cmd.commandType == llay.RenderCommandType.RECTANGLE then
             local rd = cmd.renderData.rectangle

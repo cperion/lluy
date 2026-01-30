@@ -82,12 +82,14 @@ local modern_theme = require("llui.design.themes.modern")
 local mono_theme = require("llui.design.themes.mono")
 local material_theme = require("llui.design.themes.material")
 local terminal_theme = require("llui.design.themes.terminal")
+local ableton_theme = require("llui.design.themes.ableton")
 
 M.register("egui", egui_theme)
 M.register("modern", modern_theme)
 M.register("mono", mono_theme)
 M.register("material", material_theme)
 M.register("terminal", terminal_theme)
+M.register("ableton", ableton_theme)
 
 -- Active state
 M.active_theme_name = "egui"

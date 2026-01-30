@@ -54,21 +54,45 @@ end
 function M.border(rect, width, color, radius)
     local bw = width or 1
     if bw <= 0 then return end
-    
+
     local col = to_rl(color)
+    -- Expand rect by border_width/2 so border is centered on the edge
+    -- (Raylib draws lines on the inside, we want them centered like Love2D)
+    local inset = bw * 0.5
     local r = {
-        x = rect.x or 0,
-        y = rect.y or 0,
-        width = rect.width or 0,
-        height = rect.height or 0
+        x = (rect.x or 0) - inset,
+        y = (rect.y or 0) - inset,
+        width = (rect.width or 0) + bw,
+        height = (rect.height or 0) + bw
     }
-    
+
     if radius and radius > 0 then
-        local min_side = math.min(r.width, r.height)
-        local roundness = min_side > 0 and math.min(1.0, (radius * 2) / min_side) or 0
+        -- Calculate roundness once using ORIGINAL rect dimensions
+        -- so it matches the fill's triangle fan exactly
+        local orig_min_side = math.min(rect.width or 0, rect.height or 0)
+        local roundness = orig_min_side > 0 and math.min(1.0, (radius * 2) / orig_min_side) or 0
+
         raylib.DrawRectangleRoundedLines(r, roundness, 32, bw, col)
+
+        -- Draw extra 1px line INSIDE the original border
+        local inner_r = {
+            x = r.x + 0.5,
+            y = r.y + 0.5,
+            width = r.width - 1,
+            height = r.height - 1
+        }
+        -- Use same roundness so triangles align with fill
+        raylib.DrawRectangleRoundedLines(inner_r, roundness, 32, 1, col)
     else
         raylib.DrawRectangleLinesEx(r, bw, col)
+        -- Draw extra 1px line INSIDE
+        local inner_r = {
+            x = r.x + 0.5,
+            y = r.y + 0.5,
+            width = r.width - 1,
+            height = r.height - 1
+        }
+        raylib.DrawRectangleLinesEx(inner_r, 1, col)
     end
 end
 

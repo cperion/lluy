@@ -400,7 +400,7 @@ function build_ui()
                 end
             end)
             widgets.separator({ spacing = 8 })
-            local themes_list = { "egui", "modern", "mono", "material", "terminal" }
+            local themes_list = { "egui", "modern", "mono", "material", "terminal", "ableton" }
             for _, tname in ipairs(themes_list) do
                 local display_name = tname:sub(1,1):upper() .. tname:sub(2)
                 if widgets.selectable(display_name, demo_state.active_theme == tname, { id = "sb_theme_" .. tname }) then
