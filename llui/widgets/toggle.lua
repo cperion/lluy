@@ -1,20 +1,55 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
-local Component = require("llui.component")
+local id_sys = require("llui.id")
+local kernel = require("llui.kernel")
 local atoms = require("llui.widgets.atoms")
 
--- Define the Toggle Component
-local Toggle = Component.create("toggle")
+local M = {}
 
-function Toggle.render_impl(ctx)
-    local checked = ctx.options.checked
-    local spacing = ctx.spacing
+function M.toggle(label, checked, options)
+    options = options or {}
+    local id_obj = id_sys.get("toggle", label, options.id)
+    local id_num = id_sys.to_number(id_obj)
+    local enabled = (options.enabled ~= false)
 
+    -- 1. Logic
+    local btn = kernel.button(id_num, { enabled = enabled })
+    local focused = kernel.is_focused(id_num)
+
+    if btn.clicked and options.focusable ~= false then
+        kernel.set_focus(id_num)
+        focused = true
+    end
+
+    if btn.clicked then
+        checked = not checked
+    end
+
+    -- Keyboard toggle when focused
+    if focused then
+        if kernel.is_key_pressed(kernel.Key.ENTER) or kernel.is_key_pressed(kernel.Key.SPACE) then
+            checked = not checked
+        end
+    end
+
+    -- 2. Visuals
+    local visuals = theme.interact(btn, checked, enabled)
+    local border_col = checked and theme.selection.stroke.color or theme.visuals.colors.fg_stroke.border
+    if btn.hovered and not checked then
+        border_col = visuals.bg_stroke.color
+    end
+    local track_col = checked and theme.selection.bg_fill or theme.visuals.colors.bg_fill.track
+    if btn.hovered and not checked then
+        track_col = visuals.bg_fill
+    end
+
+    -- 3. Render
     llay.Custom({
-        id = ctx.id,
+        id = id_obj,
         layout = { sizing = { width = 32, height = 16 } }
     }, function(rect, painter)
-        atoms.track(rect, painter, checked and 1 or 0, { height = rect.height, radius = rect.height / 2 })
+        painter.rect(rect, track_col, rect.height / 2)
+        painter.border(rect, 1, border_col, rect.height / 2)
 
         local center_y = rect.y + rect.height / 2
         local radius = rect.height / 2
@@ -24,30 +59,13 @@ function Toggle.render_impl(ctx)
         painter.circle({ x = knob_x, y = center_y }, knob_radius, theme.visuals.colors.bg_fill.primary)
 
         -- Focus ring
-        if ctx.focused then
+        if focused then
             painter.border(rect, 1, theme.selection.stroke.color, rect.height / 2)
         end
     end)
 
-    if ctx.clicked then
-        checked = not checked
-    end
-
-    -- Keyboard toggle when focused
-    if ctx.focused then
-        local kernel = require("llui.kernel")
-        if kernel.is_key_pressed(kernel.Key.ENTER) or kernel.is_key_pressed(kernel.Key.SPACE) then
-            checked = not checked
-        end
-    end
-
+    kernel.set_last_item(id_num)
     return checked
 end
 
-local M = {}
-function M.toggle(label, checked, options)
-    options = options or {}
-    options.checked = checked
-    return Toggle:render(label, options)
-end
 return M

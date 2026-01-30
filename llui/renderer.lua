@@ -1,16 +1,40 @@
 local ffi = require("ffi")
 local llay = require("init")
-local backend = require("llui.backend.raylib")
 
 local M = {}
 
+-- Active backend (lazy loaded)
+local active_backend = nil
 local scissor_stack = {}
+
 local function extract_color(c) return {c.r, c.g, c.b, c.a} end
 
-function M.render(commands)
-    local raylib = _G.raylib
+-- Set the active rendering backend
+-- backend_name: "raylib" | "love2d"
+function M.set_backend(backend_name)
+    if backend_name == "raylib" then
+        active_backend = require("llui.backend.raylib")
+    elseif backend_name == "love2d" then
+        active_backend = require("llui.backend.love2d")
+    else
+        error("Unknown backend: " .. tostring(backend_name) .. ". Use 'raylib' or 'love2d'.")
+    end
+end
 
-    raylib.EndScissorMode()
+-- Get the currently active backend
+function M.get_backend()
+    if not active_backend then
+        -- Default to raylib if not set
+        active_backend = require("llui.backend.raylib")
+    end
+    return active_backend
+end
+
+function M.render(commands)
+    -- Ensure we have a backend
+    local backend = M.get_backend()
+    
+    -- Clear scissor stack at start
     for k in pairs(scissor_stack) do
         scissor_stack[k] = nil
     end
@@ -31,12 +55,11 @@ function M.render(commands)
         elseif cmd.commandType == llay.RenderCommandType.BORDER then
              local rd = cmd.renderData.border
              if rw > 0 and rh > 0 then
-                -- Inset the border by half its width to align with the fill rect
-                -- This prevents the 1px gap caused by border being drawn centered on the edge
                 local bw = rd.width.left
-                local inset = bw * 0.5
+                -- Use exact same rect as fill (like Raylib example)
+                -- DrawRectangleRounded + DrawRectangleRoundedLinesEx both use same rect
                 backend.border(
-                    {x=rx + inset, y=ry + inset, width=rw - bw, height=rh - bw}, 
+                    {x=rx, y=ry, width=rw, height=rh}, 
                     bw, 
                     extract_color(rd.color), 
                     rd.cornerRadius.topLeft
@@ -56,13 +79,13 @@ function M.render(commands)
                 height = math.max(0, rh)
             }
             table.insert(scissor_stack, scissor_rect)
-            raylib.BeginScissorMode(scissor_rect.x, scissor_rect.y, scissor_rect.width, scissor_rect.height)
+            backend.scissor_start(scissor_rect)
 
         elseif cmd.commandType == llay.RenderCommandType.SCISSOR_END then
             table.remove(scissor_stack)
             if #scissor_stack > 0 then
                 local prev = scissor_stack[#scissor_stack]
-                raylib.BeginScissorMode(prev.x, prev.y, prev.width, prev.height)
+                backend.scissor_start(prev)
             else
                 backend.scissor_end()
             end
@@ -75,7 +98,10 @@ function M.render(commands)
         end
     end
 
-    raylib.EndScissorMode()
+    -- End any remaining scissor mode
+    if #scissor_stack > 0 then
+        backend.scissor_end()
+    end
 end
 
 return M

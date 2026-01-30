@@ -7,22 +7,23 @@ local font = nil
 local temp_color = ffi.new("Color", { r = 0, g = 0, b = 0, a = 0 })
 local temp_rect = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
 
-local _int_rect_cache = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
+local _rect_cache = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
+local _pixel_rect_cache = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
 
 local function to_rect(rect)
-    _int_rect_cache.x = rect.x
-    _int_rect_cache.y = rect.y
-    _int_rect_cache.width = math.max(0, rect.width)
-    _int_rect_cache.height = math.max(0, rect.height)
-    return _int_rect_cache
+    _rect_cache.x = rect.x
+    _rect_cache.y = rect.y
+    _rect_cache.width = math.max(0, rect.width)
+    _rect_cache.height = math.max(0, rect.height)
+    return _rect_cache
 end
 
 local function to_pixel_rect(rect)
-    _int_rect_cache.x = math.floor((rect.x or 0) + 0.5)
-    _int_rect_cache.y = math.floor((rect.y or 0) + 0.5)
-    _int_rect_cache.width = math.max(0, math.floor((rect.width or 0) + 0.5))
-    _int_rect_cache.height = math.max(0, math.floor((rect.height or 0) + 0.5))
-    return _int_rect_cache
+    _pixel_rect_cache.x = math.floor((rect.x or 0) + 0.5)
+    _pixel_rect_cache.y = math.floor((rect.y or 0) + 0.5)
+    _pixel_rect_cache.width = math.max(0, math.floor((rect.width or 0) + 0.5))
+    _pixel_rect_cache.height = math.max(0, math.floor((rect.height or 0) + 0.5))
+    return _pixel_rect_cache
 end
 
 function M.set_font(font_path, base_size)
@@ -57,10 +58,8 @@ function M.rect(rect, color, radius)
     local col = to_rl(color)
 
     if radius and radius > 0 then
+        -- Use DrawRectangleRounded when we have a radius (matches the border)
         -- Raylib roundness is 0.0-1.0, where 1.0 is a perfect semi-circle (radius = min_side / 2)
-        -- We need to convert pixel radius to this relative value.
-        -- formula: radius_px = roundness * (min_side / 2)
-        -- therefore: roundness = (radius_px * 2) / min_side
         local min_side = math.min(r.width, r.height)
         if min_side > 0 then
             local roundness = (radius * 2) / min_side
@@ -75,29 +74,51 @@ function M.rect(rect, color, radius)
 end
 
 function M.border(rect, width, color, radius)
-    local r = to_pixel_rect(rect)
+    local bw = width or 1
     local col = to_rl(color)
     
-    if radius and radius > 0 then
-        local min_side = math.min(r.width, r.height)
+    -- Center the stroke on the rect edge (same as Love2D)
+    -- This creates a border that extends bw/2 inside and bw/2 outside the logical rect
+    local inset = bw * 0.5
+    local rr = {
+        x = (rect.x or 0) + inset,
+        y = (rect.y or 0) + inset,
+        width = math.max(0, (rect.width or 0) - bw),
+        height = math.max(0, (rect.height or 0) - bw)
+    }
+    
+    local rad = radius
+    if rad and rad > 0 then
+        -- Adjust radius to match the inset rect
+        rad = math.max(0, rad - inset)
+        local min_side = math.min(rr.width, rr.height)
         if min_side > 0 then
-            local roundness = (radius * 2) / min_side
+            local roundness = (rad * 2) / min_side
             if roundness > 1.0 then roundness = 1.0 end
-            raylib.DrawRectangleRoundedLines(r, roundness, 8, width, col)
+            -- Note: raylua's binding has 5 params: (rec, roundness, segments, lineThick, color)
+            raylib.DrawRectangleRoundedLines(rr, roundness, 16, bw, col)
         else
-            raylib.DrawRectangleLinesEx(r, width, col)
+            raylib.DrawRectangleLinesEx(rr, bw, col)
         end
     else
-        raylib.DrawRectangleLinesEx(r, width, col)
+        raylib.DrawRectangleLinesEx(rr, bw, col)
     end
 end
 
 function M.circle(center, radius, color)
-    raylib.DrawCircle(center.x, center.y, radius, to_rl(color))
+    if raylib.DrawCircleV then
+        raylib.DrawCircleV({ x = center.x, y = center.y }, radius, to_rl(color))
+    else
+        raylib.DrawCircle(center.x, center.y, radius, to_rl(color))
+    end
 end
 
 function M.circle_border(center, radius, thickness, color)
-    raylib.DrawCircleLines(center.x, center.y, radius, to_rl(color))
+    if raylib.DrawCircleLinesV then
+        raylib.DrawCircleLinesV({ x = center.x, y = center.y }, radius, to_rl(color))
+    else
+        raylib.DrawCircleLines(center.x, center.y, radius, to_rl(color))
+    end
 end
 
 function M.line(start_pos, end_pos, thickness, color)
@@ -167,6 +188,17 @@ function M.text(pos, text, size, color)
     else
         raylib.DrawText(text, px, py, size, col)
     end
+end
+
+-- Measure text dimensions
+function M.measure_text(text, size, font_override)
+    local f = font_override or font
+    if f and f.texture.id > 0 then
+        local m = raylib.MeasureTextEx(f, text, size, 0)
+        return { width = m.x, height = m.y }
+    end
+    -- Fallback
+    return { width = #text * (size * 0.6), height = size }
 end
 
 function M.scissor_start(rect)

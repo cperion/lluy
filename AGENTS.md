@@ -22,11 +22,16 @@ make llay-test          # Alias for make test
 luajit deps/llay/tests/test_layout.lua    # Run specific test
 luajit deps/llay/tests/test_sizing.lua    # Run specific test
 
-# Demos
-make llui-demo-raylib   # Run Llui Raylib demo from demo-llui/
+# Llui Demos
+make llui-demo-raylib   # Run Llui Raylib demo (demo-raylib/)
+make llui-demo-love2d   # Run Llui Love2D demo (demo-love2d/)
+
+# Llay Demos (from deps/llay)
+make llay-demo-raylib   # Run Llay Raylib workspace demo
+make llay-demo-love2d   # Run Llay Love2D demo (requires love package)
+
+# Aliases
 make demo               # Alias for llay-demo-raylib
-make llay-demo-raylib   # Run Llay workspace demo
-make llay-demo-love2d   # Run Love2D demo (requires love package)
 
 # Cleanup
 make clean              # Remove all build artifacts
@@ -62,6 +67,8 @@ llui/
     ├── slider.lua        # Slider widget
     ├── text_edit.lua     # Text input widget
     └── ...               # Other widgets
+├── demo-raylib/          # Llui Raylib demo (multiwindow gallery)
+└── demo-love2d/          # Llui Love2D demo (multiwindow gallery)
 ```
 
 ## Code Style Guidelines
@@ -347,7 +354,7 @@ docs(AGENTS): add testing section
 
 ## Demo Applications
 
-Reference `demo-llui/main.lua` for widget usage examples and patterns. The gallery demonstrates all available widgets and is a valuable reference for:
+Reference `demo-raylib/main.lua` or `demo-love2d/main.lua` for widget usage examples and patterns. The gallery demonstrates all available widgets and is a valuable reference for:
 - Widget instantiations
 - State management patterns
 - Layout nesting examples

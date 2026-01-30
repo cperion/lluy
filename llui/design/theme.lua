@@ -166,25 +166,25 @@ function M.visuals_for_state(state, selected)
     return final_visuals
 end
 
--- Legacy API (for migration period only)
-function M.interact(response, options)
+-- Standard API: Get visuals from kernel primitive state
+-- input_state: result from kernel.button() or kernel.drag()
+--   - .hovered (boolean)
+--   - .held or .dragging (boolean) - treated as "active"
+-- is_selected: boolean (optional) - for selected/checked state
+-- is_enabled: boolean (optional, defaults to true)
+function M.interact(input_state, is_selected, is_enabled)
+    if is_enabled == false then
+        return M.visuals_for_state("noninteractive", is_selected)
+    end
+
     local state = "inactive"
-    if not response.enabled then
-        state = "noninteractive"
-    elseif response.active then
+    if input_state.held or input_state.dragging then
         state = "active"
-    elseif response.hovered then
+    elseif input_state.hovered then
         state = "hovered"
     end
 
-    local selected = false
-    if type(options) == "table" then
-        selected = options.selected
-    elseif type(options) == "boolean" then
-        selected = options
-    end
-
-    return M.visuals_for_state(state, selected)
+    return M.visuals_for_state(state, is_selected)
 end
 
 return M

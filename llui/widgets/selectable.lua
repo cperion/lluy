@@ -1,57 +1,58 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
-local Component = require("llui.component")
+local id_sys = require("llui.id")
+local kernel = require("llui.kernel")
 
--- Define the Selectable Component
-local Selectable = Component.create("sel")
+local M = {}
 
-function Selectable.render_impl(ctx)
-    local selected = ctx.options.selected
-    local label = ctx.label
+function M.selectable(label, selected, options)
+    options = options or {}
+    local id_obj = id_sys.get("sel", label, options.id)
+    local id_num = id_sys.to_number(id_obj)
+    local enabled = (options.enabled ~= false)
 
-    -- Only draw background if selected or hovered/active (like egui)
-    local bg_color = (selected or ctx.hovered or ctx.held) 
-        and ctx.visuals.weak_bg_fill 
+    -- 1. Logic
+    local btn = kernel.button(id_num, { enabled = enabled })
+    local focused = kernel.is_focused(id_num)
+
+    if btn.clicked and options.focusable ~= false then
+        kernel.set_focus(id_num)
+        focused = true
+    end
+
+    local clicked = btn.clicked
+    if focused and (kernel.is_key_pressed(kernel.Key.ENTER) or kernel.is_key_pressed(kernel.Key.SPACE)) then
+        clicked = true
+    end
+
+    -- 2. Visuals
+    local visuals = theme.interact(btn, selected, enabled)
+    
+    -- Specific override for selectable: only show BG if active/hovered/selected
+    local bg_color = (selected or btn.hovered or btn.held) 
+        and visuals.weak_bg_fill 
         or theme.visuals.colors.transparent
 
+    -- 3. Render
     llay.Element({
-        id = ctx.id,
+        id = id_obj,
         backgroundColor = bg_color,
-        cornerRadius = ctx.visuals.corner_radius,
-        border = ctx.focused and {
-            width = 1,
-            color = theme.selection.stroke.color
-        } or nil,
+        cornerRadius = visuals.corner_radius,
+        border = focused and { width = 1, color = theme.selection.stroke.color } or nil,
         layout = {
             sizing = { width = "GROW", height = "FIT" },
             padding = { 6, 2, 6, 2 }
         }
     }, function()
         llay.Text(label, {
-            color = ctx.visuals.fg_stroke.color,
+            color = visuals.fg_stroke.color,
             fontSize = theme.text_styles.body.size
         })
     end)
 
-    -- Keyboard selection when focused
-    if ctx.focused then
-        local kernel = require("llui.kernel")
-        if kernel.is_key_pressed(kernel.Key.ENTER) or kernel.is_key_pressed(kernel.Key.SPACE) then
-            return true
-        end
-    end
-
-    if ctx.clicked then
-        return true
-    end
-
+    kernel.set_last_item(id_num)
+    if clicked then return true end
     return selected
 end
 
-local M = {}
-function M.selectable(label, selected, options)
-    options = options or {}
-    options.selected = selected
-    return Selectable:render(label, options)
-end
 return M

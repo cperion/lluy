@@ -1,18 +1,28 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
-local Component = require("llui.component")
+local id_sys = require("llui.id")
+local kernel = require("llui.kernel")
 local atoms = require("llui.widgets.atoms")
 
--- Define the ColorPicker Component
-local ColorPicker = Component.create("color_picker")
+local M = {}
 
-function ColorPicker.render_impl(ctx)
-    local color = ctx.options.color
-    local size = ctx.options.size or 20
-    local hovered = (ctx.hovered or ctx.held)
+function M.color_picker(color, options)
+    options = options or {}
+    local id_obj = id_sys.get("color_picker", nil, options.id)
+    local id_num = id_sys.to_number(id_obj)
+    local size = options.size or 20
+    local enabled = (options.enabled ~= false)
 
+    -- 1. Logic
+    local btn = kernel.button(id_num, { enabled = enabled })
+
+    -- 2. Visuals
+    local visuals = theme.interact(btn, false, enabled)
+    local hovered = btn.hovered or btn.held
+
+    -- 3. Render
     llay.Custom({
-        id = ctx.id,
+        id = id_obj,
         layout = { sizing = { width = size, height = size } }
     }, function(rect, painter)
         -- Checkerboard background (simulated)
@@ -26,17 +36,8 @@ function ColorPicker.render_impl(ctx)
         painter.border(rect, 1, border_col)
     end)
 
-    if ctx.clicked then
-        return color, true
-    end
-
-    return color, false
+    kernel.set_last_item(id_num)
+    return color, btn.clicked
 end
 
-local M = {}
-function M.color_picker(color, options)
-    options = options or {}
-    options.color = color
-    return ColorPicker:render(nil, options)
-end
 return M

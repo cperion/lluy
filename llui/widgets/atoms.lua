@@ -103,10 +103,11 @@ function M.input_box(rect, painter, checked, is_round)
     -- Unchecked: Gray60 (button), Checked: SelectionBg
     local bg = checked and theme.visuals.colors.midnight or theme.visuals.colors.bg_fill.button
     local border_color = checked and theme.visuals.colors.midnight or theme.visuals.colors.fg_stroke.border
-    local radius = is_round and (rect.width / 2) or theme.visuals.corner_radius.tiny
+    local min_side = math.min(rect.width, rect.height)
+    local radius = is_round and (min_side / 2) or theme.visuals.corner_radius.tiny
 
     if is_round then
-        local center = { x = rect.x + rect.width/2, y = rect.y + rect.height/2 }
+        local center = { x = rect.x + rect.width / 2, y = rect.y + rect.height / 2 }
         painter.circle(center, radius, bg)
         if not checked then
             -- Optional border for unchecked if needed, but Gray60 is visible on Gray27

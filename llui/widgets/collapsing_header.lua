@@ -1,17 +1,41 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
-local Component = require("llui.component")
+local id_sys = require("llui.id")
+local kernel = require("llui.kernel")
 local memory = require("llui.memory")
 
--- Define the CollapsingHeader Component
-local CollapsingHeader = Component.create("header")
+local M = {}
 
-function CollapsingHeader.render_impl(ctx)
-    local default_open = ctx.options.default_open or false
-    local is_open = memory.get_state(ctx.id_num, default_open)
+function M.collapsing_header(label, options, children_fn)
+    -- Handle children_fn being passed as second argument (legacy pattern)
+    if type(options) == "function" then
+        children_fn = options
+        options = {}
+    end
+    options = options or {}
 
+    -- 1. Identity
+    local id_obj = id_sys.get("header", label, options.id)
+    local id_num = id_sys.to_number(id_obj)
+    local default_open = options.default_open or false
+
+    -- 2. State
+    local is_open = memory.get_state(id_num, default_open)
+
+    -- 3. Logic
+    local btn = kernel.button(id_num)
+
+    if btn.clicked then
+        is_open = not is_open
+        memory.set_state(id_num, is_open)
+    end
+
+    -- 4. Visuals
+    local visuals = theme.interact(btn, false, true)
+
+    -- 5. Render header
     llay.Element({
-        id = ctx.id,
+        id = id_obj,
         backgroundColor = theme.visuals.colors.bg_fill.primary,
         layout = {
             sizing = { width = "GROW", height = "FIT" },
@@ -36,33 +60,14 @@ function CollapsingHeader.render_impl(ctx)
              )
         end)
 
-        llay.Text(ctx.label, { 
+        llay.Text(label, { 
             fontSize = theme.text_styles.body.size, 
             fontWeight = "BOLD", 
             color = theme.visuals.colors.fg_stroke.text.primary 
         })
     end)
 
-    -- Toggle on click
-    if ctx.clicked then
-        is_open = not is_open
-        memory.set_state(ctx.id_num, is_open)
-    end
-
-    return is_open
-end
-
-local M = {}
-function M.collapsing_header(label, options, children_fn)
-    -- Handle children_fn being passed as second argument (legacy pattern)
-    if type(options) == "function" then
-        children_fn = options
-        options = {}
-    end
-    options = options or {}
-
-    local is_open = CollapsingHeader:render(label, options)
-
+    -- 6. Render children if open
     if is_open and children_fn then
         llay.Element({
             layout = {
@@ -73,6 +78,8 @@ function M.collapsing_header(label, options, children_fn)
         }, children_fn)
     end
 
+    kernel.set_last_item(id_num)
     return is_open
 end
+
 return M

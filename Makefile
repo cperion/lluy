@@ -12,7 +12,7 @@ DEMO_LOVE2D_DIR = $(LLAY_DIR)/demo-love2d
 # Main Targets
 # =============================================================================
 
-.PHONY: all help deps llay llay-test llay-demo-raylib llay-demo-love2d llui-demo-raylib screenshots clean
+.PHONY: all help deps llay llay-test llay-demo-raylib llay-demo-love2d llui-demo-raylib llui-demo-love2d screenshots clean
 
 all: deps llay-test
 
@@ -25,18 +25,20 @@ help:
 	@echo "  deps               - Initialize and update git submodules"
 	@echo "  llay               - Build llay reference library and golden files"
 	@echo "  llay-test          - Run llay test suite"
-	@echo "  llay-demo-raylib   - Build and run Raylib workspace demo"
-	@echo "  llay-demo-love2d   - Build and run Love2D demo"
-	@echo "  llui-demo-raylib   - Build and run Llui Raylib demo"
+	@echo "  llay-demo-raylib   - Run Llay Raylib demo (deps/llay)"
+	@echo "  llay-demo-love2d   - Run Llay Love2D demo (deps/llay)"
+	@echo "  llui-demo-raylib   - Run Llui Raylib demo"
+	@echo "  llui-demo-love2d   - Run Llui Love2D demo"
 	@echo "  screenshots        - Generate widget state screenshots"
 	@echo "  screenshots-demo   - Run screenshot demo"
 	@echo "  clean              - Clean all build artifacts"
 	@echo "  clean-llay         - Clean llay build artifacts"
 	@echo ""
 	@echo "Examples:"
-	@echo "  make               # Build everything and run tests"
-	@echo "  make llay-demo-raylib   # Run the workspace demo"
-	@echo "  make screenshots   # Generate all widget screenshots"
+	@echo "  make                     # Build everything and run tests"
+	@echo "  make llui-demo-raylib    # Run the Llui Raylib gallery demo"
+	@echo "  make llui-demo-love2d    # Run the Llui Love2D gallery demo"
+	@echo "  make screenshots         # Generate all widget screenshots"
 	@echo ""
 
 # =============================================================================
@@ -96,11 +98,21 @@ llay-demo-love2d:
 # Llui (UI Framework)
 # =============================================================================
 
-DEMO_LLUI_DIR = demo-llui
+DEMO_RAYLIB_DIR_LLUI = demo-raylib
+DEMO_LOVE2D_DIR_LLUI = demo-love2d
 
 llui-demo-raylib: $(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s
 	@echo "Running Llui Raylib demo..."
-	@cd $(DEMO_LLUI_DIR) && ../$(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s main.lua
+	@cd $(DEMO_RAYLIB_DIR_LLUI) && ../$(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s main.lua
+
+llui-demo-love2d:
+	@echo "Running Llui Love2D demo..."
+	@if command -v love >/dev/null 2>&1; then \
+		cd $(DEMO_LOVE2D_DIR_LLUI) && love .; \
+	else \
+		echo "Error: Love2D not found. Install with: sudo apt install love"; \
+		exit 1; \
+	fi
 
 # =============================================================================
 # Cleanup

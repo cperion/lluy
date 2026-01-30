@@ -1,7 +1,6 @@
 local llay = require("init")
 local theme = require("llui.design.theme")
 local id_sys = require("llui.id")
-local Component = require("llui.component")
 local atoms = require("llui.widgets.atoms")
 local memory = require("llui.memory")
 local kernel = require("llui.kernel")

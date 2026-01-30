@@ -1,12 +1,10 @@
 local llay = require("init")
 local renderer = require("llui.renderer")
-local backend = require("llui.backend.raylib")
 local id_sys = require("llui.id")
 local memory = require("llui.memory")
 local keyboard = require("llui.keyboard")
 local kernel = require("llui.kernel")
 local scroll = require("llui.scroll")
-local raylib = _G.raylib
 
 local M = {}
 
@@ -15,36 +13,98 @@ M.keyboard = keyboard
 M.kernel = kernel
 M.scroll = scroll
 
+-- Active backend reference
+local active_backend = nil
+
 -- Previous mouse position for delta calculation
 local _prev_mouse_pos = { x = 0, y = 0 }
 
-function M.init(width, height, capacity, font_path)
+-- Set the rendering backend
+-- backend_name: "raylib" | "love2d"
+function M.set_backend(backend_name)
+    renderer.set_backend(backend_name)
+    active_backend = renderer.get_backend()
+    keyboard.set_backend(backend_name)
+    return active_backend
+end
+
+-- Get current backend
+function M.get_backend()
+    return active_backend or renderer.get_backend()
+end
+
+function M.init(width, height, capacity, font_path, backend_name)
+    -- Set backend if specified, otherwise default to raylib
+    if backend_name then
+        M.set_backend(backend_name)
+    else
+        -- Default to raylib for backwards compatibility
+        M.set_backend("raylib")
+    end
+    
     capacity = capacity or 1024 * 1024 * 4
     llay.init(capacity, {width=width, height=height})
 
-    local font = backend.set_font(font_path, 32)
+    local font = active_backend.set_font(font_path, 32)
     local base_size = font and 32 or 20
 
     llay.set_measure_text_function(function(text, config)
         local size = config and config.fontSize or base_size
-        if font and font.texture.id > 0 then
-            local m = raylib.MeasureTextEx(font, text, size, 0)
-            return { width = m.x, height = m.y }
+        -- Backend-specific text measurement
+        if active_backend.measure_text then
+            return active_backend.measure_text(text, size, font)
         end
+        -- Fallback estimation
         return { width = #text * (size * 0.6), height = size }
     end)
 end
 
-function M.begin_frame()
+function M.begin_frame(input_state)
     id_sys.begin_frame()
     memory.begin_frame()
     keyboard.update()
 
-    -- Collect all input from backend (Raylib)
-    local mp = raylib.GetMousePosition()
-    local down = raylib.IsMouseButtonDown(0)
-    local wheel = raylib.GetMouseWheelMove()
-    local dt = raylib.GetFrameTime()
+    -- Input state can be passed directly (Love2D) or collected from backend (Raylib)
+    local mp, down, wheel, dt, keys_pressed, keys_down, chars_pressed
+    
+    if input_state then
+        -- Love2D style: input passed directly
+        mp = input_state.mouse_pos or { x = 0, y = 0 }
+        down = input_state.mouse_down or false
+        wheel = input_state.wheel or { x = 0, y = 0 }
+        dt = input_state.dt or 0
+        keys_pressed = input_state.keys_pressed or {}
+        keys_down = input_state.keys_down or {}
+        chars_pressed = input_state.chars_pressed or {}
+    else
+        -- Raylib style: collect from backend
+        local raylib = _G.raylib
+        mp = raylib.GetMousePosition()
+        down = raylib.IsMouseButtonDown(0)
+        wheel = { x = 0, y = raylib.GetMouseWheelMove() }
+        dt = raylib.GetFrameTime()
+        
+        keys_pressed = {}
+        keys_down = {}
+        chars_pressed = {}
+        
+        -- Check for key presses
+        for key_name, key_code in pairs(kernel.Key) do
+            if raylib.IsKeyPressed(key_code) then
+                keys_pressed[key_code] = true
+            end
+            if raylib.IsKeyDown(key_code) then
+                keys_down[key_code] = true
+            end
+        end
+        
+        -- Collect character input
+        while true do
+            local char = raylib.GetCharPressed()
+            if char == 0 then break end
+            table.insert(chars_pressed, char)
+        end
+    end
 
     -- Calculate mouse delta
     local delta = {
@@ -52,50 +112,24 @@ function M.begin_frame()
         y = mp.y - _prev_mouse_pos.y
     }
 
-    -- Collect keyboard input
-    local keys_pressed = {}
-    local keys_down = {}
-    local chars_pressed = {}
-
-    -- Check for key presses (only the keys widgets care about)
-    for key_name, key_code in pairs(kernel.Key) do
-        if raylib.IsKeyPressed(key_code) then
-            keys_pressed[key_code] = true
-        end
-        if raylib.IsKeyDown(key_code) then
-            keys_down[key_code] = true
-        end
-    end
-
-    -- Collect character input
-    while true do
-        local char = raylib.GetCharPressed()
-        if char == 0 then break end
-        table.insert(chars_pressed, char)
-    end
-
-    -- Update core pointer state first so kernel hit-testing sees current pointerOverIds
-    -- (still based on previous frame geometry, which is correct for immediate-mode UIs)
+    -- Update core pointer state
     llay.set_pointer_state(mp.x, mp.y, down)
 
-    -- Update Interaction Kernel with all input state
-    kernel.update(
-        { x = mp.x, y = mp.y },
-        delta,
-        down,
-        { x = 0, y = wheel },
-        keys_pressed,
-        keys_down,
-        chars_pressed
-    )
+    -- Update Interaction Kernel
+    kernel.update(mp, delta, down, wheel, keys_pressed, keys_down, chars_pressed)
 
     -- Update previous mouse position
     _prev_mouse_pos = { x = mp.x, y = mp.y }
 
-    -- Begin scroll frame (llui-managed scroll state)
+    -- Begin scroll frame
     scroll.begin_frame()
 
-    llay.set_dimensions(raylib.GetScreenWidth(), raylib.GetScreenHeight())
+    -- Set dimensions (backend-specific)
+    if _G.raylib then
+        llay.set_dimensions(_G.raylib.GetScreenWidth(), _G.raylib.GetScreenHeight())
+    elseif input_state and input_state.screen_width then
+        llay.set_dimensions(input_state.screen_width, input_state.screen_height)
+    end
 
     llay.begin_layout()
 end

@@ -24,19 +24,9 @@ function M.slider(value, min, max, width, options)
 
     -- Use kernel drag primitive
     local drag = kernel.drag(track_id_num)
-    local hovered = kernel.is_hot(track_id_num)
 
-    -- Determine visual state
-    local visual_state = "inactive"
-    if drag.dragging then
-        visual_state = "active"
-    elseif hovered and enabled then
-        visual_state = "hovered"
-    elseif not enabled then
-        visual_state = "noninteractive"
-    end
-
-    local visuals = theme.visuals_for_state(visual_state)
+    -- Determine visual state via standardized interact helper
+    local visuals = theme.interact(drag, false, enabled)
     local focused = kernel.is_focused(track_id_num)
 
     llay.Element({
