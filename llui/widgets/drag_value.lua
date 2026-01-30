@@ -15,6 +15,7 @@ function M.drag_value(value, speed, min, max, options)
     -- Use kernel drag primitive
     local drag = kernel.drag(id_num)
     local hovered = kernel.is_hot(id_num)
+    local focused = kernel.is_focused(id_num)
 
     -- Determine visual state
     local visual_state = "inactive"
@@ -24,21 +25,20 @@ function M.drag_value(value, speed, min, max, options)
         visual_state = "hovered"
     end
 
-    local visuals = theme.visuals_for_state(visual_state)
-    local focused = kernel.is_focused(id_num)
+    -- Use new flat style API with focus support
+    local style = theme.interact(visual_state, { enabled = true, focused = focused })
 
-    -- Focus border color
-    local border_color = focused and theme.selection.stroke.color or
-                         (drag.dragging and theme.visuals.colors.midnight or theme.visuals.colors.fg_stroke.border)
+    -- Override border color for dragging state
+    local border_color = drag.dragging and theme.visuals.colors.midnight or style.border_color
 
     llay.Element({
         id = id,
         backgroundColor = theme.visuals.colors.bg_fill.primary,
         cornerRadius = theme.visuals.corner_radius.small,
-        border = {
-            width = 1,
+        border = style.border_width > 0 and {
+            width = style.border_width,
             color = border_color
-        },
+        } or nil,
         layout = {
             sizing = { width = 60, height = 20 },
             padding = { 4, 0, 4, 0 },

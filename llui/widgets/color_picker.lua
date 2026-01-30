@@ -16,8 +16,8 @@ function M.color_picker(color, options)
     -- 1. Logic
     local btn = kernel.button(id_num, { enabled = enabled })
 
-    -- 2. Visuals
-    local visuals = theme.interact(btn, false, enabled)
+    -- 2. Visuals (Simplified - uses new flat style API)
+    local style = theme.interact(btn, { enabled = enabled, focused = false })
     local hovered = btn.hovered or btn.held
 
     -- 3. Render
@@ -31,9 +31,10 @@ function M.color_picker(color, options)
         -- Color
         painter.rect(rect, color, theme.visuals.corner_radius.tiny)
 
-        -- Border
-        local border_col = hovered and theme.visuals.colors.midnight or theme.visuals.colors.fg_stroke.border
-        painter.border(rect, 1, border_col)
+        -- Border (only if theme specifies one)
+        if style.border_width > 0 then
+            painter.border(rect, style.border_width, style.border_color)
+        end
     end)
 
     kernel.set_last_item(id_num)

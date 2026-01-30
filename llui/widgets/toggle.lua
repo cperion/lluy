@@ -32,36 +32,31 @@ function M.toggle(label, checked, options)
         end
     end
 
-    -- 2. Visuals
-    local visuals = theme.interact(btn, checked, enabled)
-    local border_col = checked and theme.selection.stroke.color or theme.visuals.colors.fg_stroke.border
-    if btn.hovered and not checked then
-        border_col = visuals.bg_stroke.color
-    end
-    local track_col = checked and theme.selection.bg_fill or theme.visuals.colors.bg_fill.track
-    if btn.hovered and not checked then
-        track_col = visuals.bg_fill
-    end
+    -- 2. Visuals (Simplified - uses new flat style API)
+    local style = theme.interact(btn, { selected = checked, enabled = enabled, focused = focused })
+    local spacing = theme.spacing
 
     -- 3. Render
     llay.Custom({
         id = id_obj,
         layout = { sizing = { width = 32, height = 16 } }
     }, function(rect, painter)
+        -- Track background
+        local track_col = checked and style.bg_color or theme.visuals.colors.bg_fill.track
         painter.rect(rect, track_col, rect.height / 2)
-        painter.border(rect, 1, border_col, rect.height / 2)
+        
+        -- Border - only draw if theme specifies a border width
+        if style.border_width > 0 then
+            painter.border(rect, style.border_width, style.border_color, rect.height / 2)
+        end
 
         local center_y = rect.y + rect.height / 2
         local radius = rect.height / 2
         local knob_radius = radius - 2
         local knob_x = checked and (rect.x + rect.width - radius) or (rect.x + radius)
 
+        -- Knob
         painter.circle({ x = knob_x, y = center_y }, knob_radius, theme.visuals.colors.bg_fill.primary)
-
-        -- Focus ring
-        if focused then
-            painter.border(rect, 1, theme.selection.stroke.color, rect.height / 2)
-        end
     end)
 
     kernel.set_last_item(id_num)

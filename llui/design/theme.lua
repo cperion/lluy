@@ -95,6 +95,7 @@ M.active_variant = "dark"
 M.active = egui_theme.dark
 
 -- 4. PROXIES (Dynamic access to active theme)
+-- Keep these for backward compatibility with existing code
 M.visuals = setmetatable({}, {
     __index = function(_, k) return M.active.visuals[k] end
 })
@@ -127,64 +128,91 @@ function M.set_theme(name, variant)
     end
 end
 
--- 6. INTERACTION LOGIC
+-- 6. INTERACTION LOGIC (REFACTORED)
 
--- New API: Get visuals directly from state string
-function M.visuals_for_state(state, selected)
-    local w = M.widgets
-    local visuals
-
+-- Internal helper to resolve base visuals from state string
+local function resolve_base_visuals(state)
+    local w = M.active.widgets
     if state == "noninteractive" or state == "disabled" then
-        visuals = w.noninteractive
+        return w.noninteractive
     elseif state == "open" then
-        visuals = w.open
+        return w.open
     elseif state == "active" then
-        visuals = w.active
+        return w.active
     elseif state == "hovered" or state == "hot" then
-        visuals = w.hovered
+        return w.hovered
     else
-        visuals = w.inactive
+        return w.inactive
     end
-
-    local final_visuals = {
-        bg_fill       = visuals.bg_fill,
-        weak_bg_fill  = visuals.weak_bg_fill,
-        bg_stroke     = visuals.bg_stroke,
-        fg_stroke     = visuals.fg_stroke,
-        corner_radius = visuals.corner_radius,
-        expansion     = visuals.expansion,
-        shadow        = visuals.shadow
-    }
-
-    if selected then
-        final_visuals.bg_fill = M.selection.bg_fill
-        final_visuals.weak_bg_fill = M.selection.bg_fill
-        final_visuals.bg_stroke = M.utils.Stroke(0, p.Transparent)
-        final_visuals.fg_stroke = M.selection.stroke
-    end
-
-    return final_visuals
 end
 
--- Standard API: Get visuals from kernel primitive state
--- input_state: result from kernel.button() or kernel.drag()
---   - .hovered (boolean)
---   - .held or .dragging (boolean) - treated as "active"
--- is_selected: boolean (optional) - for selected/checked state
--- is_enabled: boolean (optional, defaults to true)
-function M.interact(input_state, is_selected, is_enabled)
-    if is_enabled == false then
-        return M.visuals_for_state("noninteractive", is_selected)
-    end
+-- Convert internal widget visuals to flat style object
+local function flatten_visuals(visuals)
+    return {
+        bg_color      = visuals.bg_fill,
+        border_color  = visuals.bg_stroke.color,
+        border_width  = visuals.bg_stroke.width,
+        text_color    = visuals.fg_stroke.color,
+        corner_radius = visuals.corner_radius,
+        shadow        = visuals.shadow,
+        expansion     = visuals.expansion or 0
+    }
+end
 
+-- NEW API: Returns a flat, fully resolved style object
+-- input_state: result from kernel.button/drag OR just a string state ("active", "hovered", etc.)
+-- options: { selected=bool, enabled=bool, focused=bool }
+function M.interact(input_state, options)
+    options = options or {}
+    local enabled = (options.enabled ~= false)
+    local selected = options.selected or false
+    local focused = options.focused or false
+
+    -- Determine logical state string
     local state = "inactive"
-    if input_state.held or input_state.dragging then
-        state = "active"
-    elseif input_state.hovered then
-        state = "hovered"
+    if not enabled then
+        state = "disabled"
+    elseif type(input_state) == "string" then
+        state = input_state
+    elseif input_state then
+        if input_state.held or input_state.dragging then
+            state = "active"
+        elseif input_state.hovered then
+            state = "hovered"
+        end
     end
 
-    return M.visuals_for_state(state, is_selected)
+    -- 1. Get Base Visuals from Theme
+    local v = resolve_base_visuals(state)
+    
+    -- 2. Flatten to simple style object
+    local result = flatten_visuals(v)
+    
+    -- 3. Apply Selection Overrides
+    if selected then
+        local sel = M.active.selection
+        result.bg_color = sel.bg_fill
+        -- Use selection stroke for border when selected
+        result.border_color = sel.stroke.color
+        -- Only force border width if theme already uses borders (preserve clean themes)
+        if result.border_width > 0 then
+            result.border_width = math.max(1, result.border_width)
+        end
+        -- Keep text visible - could be customized per theme
+        if M.active_theme_name == "egui" then
+            -- Egui uses white text on selection background
+            -- This is a theme-specific override
+        end
+    end
+
+    -- 4. Apply Focus Overrides
+    -- Only show focus border if the theme already uses borders (respect egui's clean look)
+    if focused and result.border_width > 0 then
+        local sel = M.active.selection
+        result.border_color = sel.stroke.color
+    end
+
+    return result
 end
 
 return M

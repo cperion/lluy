@@ -30,9 +30,26 @@ function M.checkbox(label, checked, options)
     end
 
     -- 2. Visuals
-    local visuals = theme.interact(btn, checked, enabled)
+    local style = theme.interact(btn, { enabled = enabled, focused = focused })
     local spacing = theme.spacing
     local icon_size = spacing.icon_width or 14
+
+    -- Construct pure style for atom
+    -- Map the semantic styles from theme to the specific needs of the input box
+    local atom_style = {
+        active_color   = theme.visuals.colors.midnight,
+        inactive_color = theme.visuals.colors.bg_fill.button,
+        border_color   = style.border_color,
+        border_width   = style.border_width,
+        check_color    = {255, 255, 255, 255},
+        corner_radius  = theme.visuals.corner_radius.tiny,
+        show_border    = style.border_width > 0  -- Only show border if theme has one
+    }
+    
+    -- Refinement: Unchecked uses button background color
+    if not checked then
+        atom_style.inactive_color = theme.visuals.colors.bg_fill.button
+    end
 
     -- 3. Render
     llay.Element({
@@ -48,14 +65,15 @@ function M.checkbox(label, checked, options)
             id = llay.IDI_LOCAL("box", 0),
             layout = { sizing = { width = icon_size, height = icon_size } }
         }, function(rect, painter)
-            atoms.input_box(rect, painter, checked, false)
-            if focused then
-                painter.border(rect, 1, theme.selection.stroke.color, 2)
-            end
+            -- Pass pure style to atom
+            atoms.input_box(rect, painter, checked, false, atom_style)
+            -- Note: Focus is now handled by theme.interact() via border_color
+            -- If additional focus indication is needed beyond the border,
+            -- it can be added here, but the theme handles the standard case
         end)
 
         llay.Text(label, {
-            color = visuals.fg_stroke.color,
+            color = style.text_color,
             fontSize = theme.text_styles.body.size
         })
     end)

@@ -57,17 +57,15 @@ function M.combo_box(label, current_value, options_list, options)
         elseif btn.held then visual_state = "active" end
         if is_open then visual_state = "open" end
 
-        local visuals = theme.visuals_for_state(visual_state)
+        -- Use new flat style API with focus support
         local focused = kernel.is_focused(trigger_id_num)
-
-        -- Focus border color
-        local border_color = focused and theme.selection.stroke.color or visuals.bg_stroke.color
+        local style = theme.interact(visual_state, { enabled = true, focused = focused })
 
         llay.Element({
             id = trigger_id,
-            backgroundColor = visuals.bg_fill,
-            cornerRadius = visuals.corner_radius,
-            border = { width = visuals.bg_stroke.width, color = border_color },
+            backgroundColor = style.bg_color,
+            cornerRadius = style.corner_radius,
+            border = { width = style.border_width, color = style.border_color },
             layout = {
                 sizing = { width = width, height = 24 },
                 layoutDirection = llay.LayoutDirection.LEFT_TO_RIGHT,
@@ -81,7 +79,7 @@ function M.combo_box(label, current_value, options_list, options)
                  local txt = current_value and tostring(current_value) or "Select..."
                  llay.Text(txt, {
                     fontSize = theme.text_styles.body.size,
-                    color = visuals.fg_stroke.color
+                    color = style.text_color
                 })
             end)
 
@@ -94,7 +92,7 @@ function M.combo_box(label, current_value, options_list, options)
                     {x=rect.x+rect.width/2, y=rect.y+rect.height/2},
                     8,
                     "down",
-                    visuals.fg_stroke.color,
+                    style.text_color,
                     painter
                 )
             end)
@@ -170,7 +168,12 @@ function M.combo_box(label, current_value, options_list, options)
                 id = llay.ID_LOCAL("bg"),
                 layout = { sizing = { width = "GROW", height = "GROW" } }
             }, function(rect, painter)
-                atoms.popup(rect, painter)
+                atoms.popup(rect, painter, {
+                    bg_color = theme.visuals.colors.bg_fill.primary,
+                    border_color = theme.visuals.colors.fg_stroke.border,
+                    border_width = 1,
+                    corner_radius = theme.visuals.corner_radius.small
+                })
             end)
 
              for _, opt in ipairs(options_list) do

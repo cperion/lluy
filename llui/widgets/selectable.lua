@@ -25,27 +25,27 @@ function M.selectable(label, selected, options)
         clicked = true
     end
 
-    -- 2. Visuals
-    local visuals = theme.interact(btn, selected, enabled)
+    -- 2. Visuals (Simplified - uses new flat style API with focus support)
+    local style = theme.interact(btn, { selected = selected, enabled = enabled, focused = focused })
     
     -- Specific override for selectable: only show BG if active/hovered/selected
     local bg_color = (selected or btn.hovered or btn.held) 
-        and visuals.weak_bg_fill 
+        and style.bg_color 
         or theme.visuals.colors.transparent
 
     -- 3. Render
     llay.Element({
         id = id_obj,
         backgroundColor = bg_color,
-        cornerRadius = visuals.corner_radius,
-        border = focused and { width = 1, color = theme.selection.stroke.color } or nil,
+        cornerRadius = style.corner_radius,
+        border = style.border_width > 0 and { width = style.border_width, color = style.border_color } or nil,
         layout = {
             sizing = { width = "GROW", height = "FIT" },
             padding = { 6, 2, 6, 2 }
         }
     }, function()
         llay.Text(label, {
-            color = visuals.fg_stroke.color,
+            color = style.text_color,
             fontSize = theme.text_styles.body.size
         })
     end)

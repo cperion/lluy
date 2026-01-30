@@ -27,19 +27,21 @@ function M.button(label, options)
         focused = true
     end
 
-    -- 3. Visuals (Standardized via theme.interact)
-    local visuals = theme.interact(btn, options.selected, enabled)
-    -- Focus gets a visible 1px border, otherwise use theme stroke width
-    local border_width = focused and 1 or visuals.bg_stroke.width
-    local border_color = focused and theme.selection.stroke.color or visuals.bg_stroke.color
+    -- 3. Visuals (Simplified - focus handled by theme.interact)
+    local style = theme.interact(btn, {
+        selected = options.selected,
+        enabled = enabled,
+        focused = focused
+    })
+    
     local spacing = theme.spacing
 
     -- 4. Render
     llay.Element({
         id = id_obj,
-        backgroundColor = visuals.bg_fill,
-        cornerRadius = visuals.corner_radius,
-        border = { width = border_width, color = border_color },
+        backgroundColor = style.bg_color,
+        cornerRadius = style.corner_radius,
+        border = { width = style.border_width, color = style.border_color },
         layout = {
             padding = {
                 spacing.button_padding.small.horizontal,
@@ -53,7 +55,7 @@ function M.button(label, options)
         }
     }, function()
         llay.Text(split_label(label), {
-            color = visuals.fg_stroke.color,
+            color = style.text_color,
             fontSize = theme.text_styles.button.size,
             fontWeight = theme.text_styles.button.weight
         })

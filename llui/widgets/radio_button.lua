@@ -26,9 +26,19 @@ function M.radio_button(label, checked, options)
     end
 
     -- 2. Visuals
-    local visuals = theme.interact(btn, checked, enabled)
+    local style = theme.interact(btn, { enabled = enabled, focused = focused })
     local spacing = theme.spacing
     local icon_size = spacing.icon_width or 14
+
+    -- Construct pure style for atom
+    local atom_style = {
+        active_color   = theme.visuals.colors.midnight,
+        inactive_color = theme.visuals.colors.bg_fill.button,
+        border_color   = style.border_color,
+        border_width   = style.border_width,
+        check_color    = {255, 255, 255, 255},
+        show_border    = style.border_width > 0  -- Only show border if theme has one
+    }
 
     -- 3. Render
     llay.Element({
@@ -44,18 +54,15 @@ function M.radio_button(label, checked, options)
             id = llay.IDI_LOCAL("circle", 0),
             layout = { sizing = { width = icon_size, height = icon_size } }
         }, function(rect, painter)
-            atoms.input_box(rect, painter, checked, true)
-            -- Focus ring
-            if focused then
-                local center = { x = rect.x + rect.width / 2, y = rect.y + rect.height / 2 }
-                local radius = (math.min(rect.width, rect.height) / 2) - 0.5
-                if radius < 0 then radius = 0 end
-                painter.circle_border(center, radius, 1, theme.selection.stroke.color)
-            end
+            -- Pass pure style to atom (is_round = true for radio)
+            atoms.input_box(rect, painter, checked, true, atom_style)
+            -- Note: Focus is now handled by theme.interact() via border_color
+            -- If additional focus indication is needed beyond the border,
+            -- it can be added here, but the theme handles the standard case
         end)
 
         llay.Text(label, {
-            color = visuals.fg_stroke.color,
+            color = style.text_color,
             fontSize = theme.text_styles.body.size
         })
     end)

@@ -25,9 +25,9 @@ function M.slider(value, min, max, width, options)
     -- Use kernel drag primitive
     local drag = kernel.drag(track_id_num)
 
-    -- Determine visual state via standardized interact helper
-    local visuals = theme.interact(drag, false, enabled)
+    -- Determine visual state via new interact helper with focus support
     local focused = kernel.is_focused(track_id_num)
+    local style = theme.interact(drag, { enabled = enabled, focused = focused })
 
     llay.Element({
         id = id,
@@ -40,15 +40,22 @@ function M.slider(value, min, max, width, options)
             id = track_id,
             layout = { sizing = { width = "GROW", height = "GROW" } }
         }, function(rect, painter)
-            atoms.track(rect, painter, normalized, { height = 4, radius = 2 })
+            -- Pure atoms usage with explicit colors
+            atoms.track(rect, painter, normalized, { 
+                height = 4, 
+                radius = 2,
+                track_color = theme.visuals.colors.bg_fill.track,
+                fill_color = theme.selection.bg_fill
+            })
 
             local handle_x = rect.x + (rect.width * normalized)
             local center_y = rect.y + rect.height / 2
-            local handle_radius = 8 + (visuals.expansion or 0)
+            local handle_radius = 8 + (style.expansion or 0)
 
-            atoms.thumb({ x = handle_x, y = center_y }, handle_radius, painter)
+            -- Pure thumb with explicit color
+            atoms.thumb({ x = handle_x, y = center_y }, handle_radius, painter, theme.visuals.colors.fg_stroke.icon)
 
-            -- Focus ring around handle
+            -- Handle-specific focus ring (sliders need this because the handle moves)
             if focused then
                 painter.circle({ x = handle_x, y = center_y }, handle_radius + 3, {0,0,0,0})
                 painter.circle_border({ x = handle_x, y = center_y }, handle_radius + 3, 1, theme.selection.stroke.color)

@@ -54,19 +54,20 @@ function M.menu_button(label, children_fn)
     elseif btn.held then visual_state = "active" end
     if is_open then visual_state = "open" end
 
-    local visuals = theme.visuals_for_state(visual_state)
+    -- Use new flat style API
+    local style = theme.interact(visual_state, { enabled = true, focused = false })
 
     llay.Element({
         id = btn_id,
-        backgroundColor = visuals.bg_fill,
-        cornerRadius = visuals.corner_radius,
+        backgroundColor = style.bg_color,
+        cornerRadius = style.corner_radius,
         layout = {
             padding = { 8, 2, 8, 2 },
             sizing = { width = "FIT", height = "FIT" }
         }
     }, function()
         llay.Text(label, {
-            color = visuals.fg_stroke.color,
+            color = style.text_color,
             fontSize = theme.text_styles.button.size
         })
     end)
@@ -99,7 +100,12 @@ function M.menu_button(label, children_fn)
                 id = llay.ID_LOCAL("bg"),
                 layout = { sizing = { width = "GROW", height = "GROW" } }
             }, function(rect, painter)
-                atoms.popup(rect, painter)
+                atoms.popup(rect, painter, {
+                    bg_color = theme.visuals.colors.bg_fill.primary,
+                    border_color = theme.visuals.colors.fg_stroke.border,
+                    border_width = 1,
+                    corner_radius = theme.visuals.corner_radius.small
+                })
             end)
             children_fn()
         end)

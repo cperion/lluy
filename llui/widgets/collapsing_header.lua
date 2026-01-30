@@ -30,8 +30,8 @@ function M.collapsing_header(label, options, children_fn)
         memory.set_state(id_num, is_open)
     end
 
-    -- 4. Visuals
-    local visuals = theme.interact(btn, false, true)
+    -- 4. Visuals (Simplified - uses new flat style API)
+    local style = theme.interact(btn, { enabled = true, focused = false })
 
     -- 5. Render header
     llay.Element({
@@ -63,7 +63,7 @@ function M.collapsing_header(label, options, children_fn)
         llay.Text(label, { 
             fontSize = theme.text_styles.body.size, 
             fontWeight = "BOLD", 
-            color = theme.visuals.colors.fg_stroke.text.primary 
+            color = style.text_color
         })
     end)
 

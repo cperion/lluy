@@ -5,26 +5,6 @@ local M = {}
 
 local font = nil
 local temp_color = ffi.new("Color", { r = 0, g = 0, b = 0, a = 0 })
-local temp_rect = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
-
-local _rect_cache = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
-local _pixel_rect_cache = ffi.new("Rectangle", { x = 0, y = 0, width = 0, height = 0 })
-
-local function to_rect(rect)
-    _rect_cache.x = rect.x
-    _rect_cache.y = rect.y
-    _rect_cache.width = math.max(0, rect.width)
-    _rect_cache.height = math.max(0, rect.height)
-    return _rect_cache
-end
-
-local function to_pixel_rect(rect)
-    _pixel_rect_cache.x = math.floor((rect.x or 0) + 0.5)
-    _pixel_rect_cache.y = math.floor((rect.y or 0) + 0.5)
-    _pixel_rect_cache.width = math.max(0, math.floor((rect.width or 0) + 0.5))
-    _pixel_rect_cache.height = math.max(0, math.floor((rect.height or 0) + 0.5))
-    return _pixel_rect_cache
-end
 
 function M.set_font(font_path, base_size)
     if font_path and raylib.FileExists(font_path) then
@@ -54,20 +34,18 @@ local function to_rl(c)
 end
 
 function M.rect(rect, color, radius)
-    local r = to_rect(rect)
     local col = to_rl(color)
-
+    local r = {
+        x = rect.x or 0,
+        y = rect.y or 0,
+        width = rect.width or 0,
+        height = rect.height or 0
+    }
+    
     if radius and radius > 0 then
-        -- Use DrawRectangleRounded when we have a radius (matches the border)
-        -- Raylib roundness is 0.0-1.0, where 1.0 is a perfect semi-circle (radius = min_side / 2)
         local min_side = math.min(r.width, r.height)
-        if min_side > 0 then
-            local roundness = (radius * 2) / min_side
-            if roundness > 1.0 then roundness = 1.0 end
-            raylib.DrawRectangleRounded(r, roundness, 8, col)
-        else
-             raylib.DrawRectangleRec(r, col)
-        end
+        local roundness = min_side > 0 and math.min(1.0, (radius * 2) / min_side) or 0
+        raylib.DrawRectangleRounded(r, roundness, 32, col)
     else
         raylib.DrawRectangleRec(r, col)
     end
@@ -75,33 +53,22 @@ end
 
 function M.border(rect, width, color, radius)
     local bw = width or 1
-    local col = to_rl(color)
-    -- Calculate desired visual width (thicker for better visibility)
-    local visual_width = math.max(2.5, bw * 1.8)
+    if bw <= 0 then return end
     
-    -- For borders: DrawRectangleRoundedLinesEx extends OUTWARD from the rect
-    -- So we use the exact same rect as the fill
-    local rr = {
+    local col = to_rl(color)
+    local r = {
         x = rect.x or 0,
         y = rect.y or 0,
         width = rect.width or 0,
         height = rect.height or 0
     }
     
-    local rad = radius
-    if rad and rad > 0 then
-        local min_side = math.min(rr.width, rr.height)
-        if min_side > 0 then
-            local roundness = (rad * 2) / min_side
-            if roundness > 1.0 then roundness = 1.0 end
-            -- Draw thick rounded border using the lineThick parameter (4th param in raylua)
-            raylib.DrawRectangleRoundedLines(rr, roundness, 32, visual_width, col)
-        else
-            raylib.DrawRectangleLinesEx(rr, visual_width, col)
-        end
+    if radius and radius > 0 then
+        local min_side = math.min(r.width, r.height)
+        local roundness = min_side > 0 and math.min(1.0, (radius * 2) / min_side) or 0
+        raylib.DrawRectangleRoundedLines(r, roundness, 32, bw, col)
     else
-        -- Non-rounded: Use DrawRectangleLinesEx for thick borders
-        raylib.DrawRectangleLinesEx(rr, visual_width, col)
+        raylib.DrawRectangleLinesEx(r, bw, col)
     end
 end
 
@@ -114,10 +81,28 @@ function M.circle(center, radius, color)
 end
 
 function M.circle_border(center, radius, thickness, color)
-    if raylib.DrawCircleLinesV then
-        raylib.DrawCircleLinesV({ x = center.x, y = center.y }, radius, to_rl(color))
+    -- Note: Raylib doesn't have variable thickness circle lines
+    -- We draw multiple circles or use a thick stroke approximation if needed
+    local col = to_rl(color)
+    if thickness <= 1 then
+        -- Simple 1px outline
+        if raylib.DrawCircleLinesV then
+            raylib.DrawCircleLinesV({ x = center.x, y = center.y }, radius, col)
+        else
+            raylib.DrawCircleLines(center.x, center.y, radius, col)
+        end
     else
-        raylib.DrawCircleLines(center.x, center.y, radius, to_rl(color))
+        -- Thicker border: draw a ring
+        for i = 0, thickness - 1 do
+            local r = radius - i * 0.5
+            if r > 0 then
+                if raylib.DrawCircleLinesV then
+                    raylib.DrawCircleLinesV({ x = center.x, y = center.y }, r, col)
+                else
+                    raylib.DrawCircleLines(center.x, center.y, r, col)
+                end
+            end
+        end
     end
 end
 
@@ -127,9 +112,14 @@ end
 
 function M.texture(tex, rect, tint)
     if tex then
-        local r = to_rect(rect)
+        local r = {
+            x = rect.x or 0,
+            y = rect.y or 0,
+            width = rect.width or 0,
+            height = rect.height or 0
+        }
         local col = to_rl(tint)
-        local source = ffi.new("Rectangle", {x=0, y=0, width=tex.width, height=tex.height})
+        local source = {x=0, y=0, width=tex.width, height=tex.height}
         raylib.DrawTexturePro(tex, source, r, {x=0,y=0}, 0, col)
     end
 end
@@ -202,12 +192,134 @@ function M.measure_text(text, size, font_override)
 end
 
 function M.scissor_start(rect)
-    local r = to_rect(rect)
-    raylib.BeginScissorMode(r.x, r.y, r.width, r.height)
+    raylib.BeginScissorMode(
+        rect.x or 0, 
+        rect.y or 0, 
+        rect.width or 0, 
+        rect.height or 0
+    )
 end
 
 function M.scissor_end()
     raylib.EndScissorMode()
+end
+
+-- =============================================================================
+-- Simple Widget Capture API (KISS)
+-- =============================================================================
+
+local capture_rt = nil
+
+-- Capture a widget by rendering it and cropping to its bounding box
+-- render_fn: function that renders the widget
+-- filename: output filename (optional, if nil returns Image object)
+-- padding: extra pixels around the widget (default: 2)
+-- Returns: Image object (if no filename), or nil
+function M.capture_widget(render_fn, filename, padding)
+    padding = padding or 2
+    local llay = require("init")
+    
+    -- Initialize layout
+    llay.set_pointer_state(-1000, -1000, false)
+    llay.update_scroll_containers(true, 0, 0, 0)
+    llay.set_dimensions(400, 300)
+    llay.begin_layout()
+    
+    -- Render widget centered
+    llay.Element({
+        layout = {
+            sizing = { width = "GROW", height = "GROW" },
+            childAlignment = { x = 1, y = 1 }, -- CENTER
+            padding = { 50, 50, 50, 50 }
+        }
+    }, render_fn)
+    
+    -- Get render commands
+    local cmds = llay.end_layout()
+    
+    -- Find the widget's bounding box (first non-zero ID)
+    local bounds = nil
+    for i = 0, cmds.length - 1 do
+        local cmd = cmds.internalArray[i]
+        local id = tonumber(cmd.id)
+        if id and id > 0 then
+            bounds = cmd.boundingBox
+            break
+        end
+    end
+    
+    if not bounds then
+        return nil
+    end
+    
+    -- Create/resize render texture
+    if not capture_rt or capture_rt.texture.width < 400 or capture_rt.texture.height < 300 then
+        if capture_rt then
+            raylib.UnloadRenderTexture(capture_rt)
+        end
+        capture_rt = raylib.LoadRenderTexture(400, 300)
+    end
+    
+    -- Render to texture
+    raylib.BeginTextureMode(capture_rt)
+    raylib.ClearBackground({ r = 0, g = 0, b = 0, a = 0 })
+    
+    -- Use the renderer module to draw commands
+    local renderer = require("llui.renderer")
+    renderer.render(cmds)
+    
+    raylib.EndTextureMode()
+    
+    -- Load full image from texture
+    local full_img = raylib.LoadImageFromTexture(capture_rt.texture)
+    
+    -- Calculate crop with padding
+    local x = math.max(0, math.floor(bounds.x - padding))
+    local y = math.max(0, math.floor(bounds.y - padding))
+    local w = math.min(full_img.width - x, math.ceil(bounds.width + padding * 2))
+    local h = math.min(full_img.height - y, math.ceil(bounds.height + padding * 2))
+    
+    if w <= 0 or h <= 0 then
+        raylib.UnloadImage(full_img)
+        return nil
+    end
+    
+    -- Crop to widget bounds
+    local cropped = raylib.ImageFromImage(full_img, {
+        x = x, y = y, width = w, height = h
+    })
+    
+    raylib.UnloadImage(full_img)
+    
+    -- Save or return
+    if filename then
+        raylib.ExportImage(cropped, filename)
+        raylib.UnloadImage(cropped)
+        return nil
+    else
+        return cropped
+    end
+end
+
+-- Capture multiple states of the same widget
+-- states: table of { name = render_fn }
+-- output_dir: directory to save files
+-- base_name: base filename (e.g., "button" -> "button_normal.png")
+function M.capture_states(states, output_dir, base_name)
+    output_dir = output_dir or "screenshots"
+    base_name = base_name or "widget"
+    
+    -- Ensure directory exists
+    os.execute("mkdir -p " .. output_dir)
+    
+    local results = {}
+    for state_name, render_fn in pairs(states) do
+        local filename = output_dir .. "/" .. base_name .. "_" .. state_name .. ".png"
+        M.capture_widget(render_fn, filename)
+        table.insert(results, filename)
+    end
+    
+    return results
 end
 
 return M

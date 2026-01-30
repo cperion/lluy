@@ -35,7 +35,7 @@ function M.panel(options, children_fn)
     }, children_fn)
 end
 
--- Helper for window control buttons (using new kernel primitives)
+-- Helper for window control buttons (using new kernel primitives and flat style API)
 local function window_button(id_suffix, parent_id, label, memory_key, state_var)
     local btn_id = llay.ID(parent_id .. id_suffix)
 
@@ -47,11 +47,12 @@ local function window_button(id_suffix, parent_id, label, memory_key, state_var)
     if btn.hovered then visual_state = "hovered"
     elseif btn.held then visual_state = "active" end
 
-    local visuals = theme.visuals_for_state(visual_state)
+    -- Use new flat style API
+    local style = theme.interact(visual_state, { enabled = true, focused = false })
 
     llay.Element({
         id = btn_id,
-        backgroundColor = visuals.bg_fill,
+        backgroundColor = style.bg_color,
         cornerRadius = theme.visuals.corner_radius.tiny,
         layout = {
             sizing = { width = 20, height = 20 },
@@ -59,7 +60,7 @@ local function window_button(id_suffix, parent_id, label, memory_key, state_var)
         }
     }, function()
         llay.Text(label, {
-            color = visuals.fg_stroke,
+            color = style.text_color,
             fontSize = (id_suffix == "_close") and 16 or 14,
             fontWeight = "BOLD"
         })
