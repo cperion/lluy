@@ -8,6 +8,9 @@ local M = {}
 
 local _z_counter = 1000
 local _z_popup = 30000
+local _frame_windows = {}
+local _frame_window_order = {}
+local _workspace_rect = nil
 
 local function next_z()
     _z_counter = _z_counter + 1
@@ -29,6 +32,40 @@ end
 
 local function rect_from_pos_size(pos, size)
     return { x = pos.x, y = pos.y, width = size.width, height = size.height }
+end
+
+local function win_scope(win_id)
+    return state.scope("oswin_" .. tostring(win_id))
+end
+
+local function set_focused(win_id)
+    state.set_persistent("__os_wm_focused", tostring(win_id))
+end
+
+local function get_focused()
+    return state.persistent("__os_wm_focused", nil)
+end
+
+function M.begin_frame(workspace_rect)
+    _workspace_rect = workspace_rect or _workspace_rect
+    _frame_windows = {}
+    _frame_window_order = {}
+end
+
+function M.windows()
+    return _frame_window_order
+end
+
+function M.get_focused_window_id()
+    return get_focused()
+end
+
+function M.bring_to_front(win_id)
+    local s = win_scope(win_id)
+    local z = next_z()
+    s.set_persistent("z_index", z)
+    set_focused(win_id)
+    return z
 end
 
 local function resize_handles(win_key, pos, size, z_index, options, on_resize)
@@ -62,6 +99,7 @@ local function resize_handles(win_key, pos, size, z_index, options, on_resize)
                 zIndex = z_index + 2,
                 offset = { x = x, y = y },
             },
+            -- cursor hint is backend-specific; keep as data for future
             cursor = cursor,
         }, function() end)
     end
@@ -114,10 +152,9 @@ end
 function M.window(title, options, children_fn)
     options = options or {}
 
-    local id = interact.create_id_with_prefix("oswin", title, options)
-    local win_id = tostring(options.id or id._key)
-    local win_key = "oswin_" .. win_id
-    local win_state = state.scope(win_key)
+    local win_id = tostring(options.id or title)
+    local win_state = win_scope(win_id)
+    local id = interact.create_id(nil, { id = "oswin##" .. win_id })
 
     local open = win_state.persistent("open", options.open ~= false)
     local minimized = win_state.persistent("minimized", false)
@@ -138,31 +175,47 @@ function M.window(title, options, children_fn)
     end
 
     if not open then
+        _frame_windows[win_id] = { id = win_id, title = title, open = false, minimized = minimized, maximized = maximized, z_index = z_index }
+        _frame_window_order[#_frame_window_order + 1] = _frame_windows[win_id]
         return { open = false, minimized = minimized, maximized = maximized, id = id }
     end
 
     if minimized then
+        _frame_windows[win_id] = { id = win_id, title = title, open = true, minimized = true, maximized = maximized, z_index = z_index }
+        _frame_window_order[#_frame_window_order + 1] = _frame_windows[win_id]
         return { open = true, minimized = true, maximized = maximized, id = id, z_index = z_index }
     end
 
     local ptr = interact.pointer()
     local win_rect = rect_from_pos_size(pos, size)
 
-    -- Bring-to-front on any press within the window's current rect.
-    if options.floating and ptr.pressed and point_in_rect(ptr.x, ptr.y, win_rect) then
-        z_index = next_z()
-        win_state.set_persistent("z_index", z_index)
-    end
-
     local titlebar_h = options.titlebar_height or 28
     local titlebar_rect = { x = pos.x, y = pos.y, width = size.width, height = titlebar_h }
+    local grab = options.resize_grab_px or 6
+    local outer_rect = { x = pos.x - grab, y = pos.y - grab, width = size.width + grab * 2, height = size.height + grab * 2 }
 
-    local drag_id = interact.create_id_with_prefix("oswin_drag", id._key .. "_titlebar", {})
+    -- Bring-to-front + focus on any press within the outer rect (includes resize handles).
+    if options.floating and ptr.pressed and point_in_rect(ptr.x, ptr.y, outer_rect) then
+        z_index = M.bring_to_front(win_id)
+    end
+
+    local focused_id = get_focused()
+    local is_focused = (focused_id == win_id)
+
+    local drag_id = interact.create_id(nil, { id = "oswin_drag##" .. win_id })
     local drag_resp = interact.check(drag_id)
 
     if drag_resp.active and options.movable ~= false and not maximized and not minimized then
         pos.x = pos.x + ptr.dx
         pos.y = pos.y + ptr.dy
+
+        if (options.clamp_to_workspace ~= false) and (options.workspace_rect or _workspace_rect) then
+            local wr = options.workspace_rect or _workspace_rect
+            local min_vis = options.min_title_visible or 80
+            pos.x = clamp(pos.x, wr.x - size.width + min_vis, wr.x + wr.width - min_vis)
+            pos.y = clamp(pos.y, wr.y, wr.y + wr.height - titlebar_h)
+        end
+
         win_state.set_persistent("pos", pos)
     end
 
@@ -202,12 +255,20 @@ function M.window(title, options, children_fn)
 
         pos = { x = px, y = py }
         size = { width = w, height = h }
+
+        if (options.clamp_to_workspace ~= false) and (options.workspace_rect or _workspace_rect) then
+            local wr = options.workspace_rect or _workspace_rect
+            local min_vis = options.min_title_visible or 80
+            pos.x = clamp(pos.x, wr.x - size.width + min_vis, wr.x + wr.width - min_vis)
+            pos.y = clamp(pos.y, wr.y, wr.y + wr.height - titlebar_h)
+        end
+
         win_state.set_persistent("pos", pos)
         win_state.set_persistent("size", size)
     end
 
     if options.floating and options.resizable ~= false and not maximized and not minimized then
-        resize_handles(win_key, pos, size, z_index, options, on_resize)
+        resize_handles("oswin_" .. win_id, pos, size, z_index, options, on_resize)
     end
 
     -- Window root
@@ -215,7 +276,7 @@ function M.window(title, options, children_fn)
         id = id,
         backgroundColor = theme.visuals.colors.bg_fill.primary,
         cornerRadius = theme.visuals.corner_radius.medium,
-        border = { width = 1, color = theme.visuals.colors.fg_stroke.border },
+        border = { width = 1, color = is_focused and theme.selection.stroke.color or theme.visuals.colors.fg_stroke.border },
         layout = {
             sizing = size,
             layoutDirection = llay.LayoutDirection.TOP_TO_BOTTOM,
@@ -323,8 +384,8 @@ function M.window(title, options, children_fn)
     end)
 
     -- Simple maximize behavior (uses last-known desktop size if provided by caller).
-    if maximized and options.workspace_rect then
-        local wr = options.workspace_rect
+    if maximized and (options.workspace_rect or _workspace_rect) then
+        local wr = options.workspace_rect or _workspace_rect
         local max_pos = { x = wr.x, y = wr.y }
         local max_size2 = { width = wr.width, height = wr.height }
         pos = max_pos
@@ -332,6 +393,9 @@ function M.window(title, options, children_fn)
         win_state.set_persistent("pos", pos)
         win_state.set_persistent("size", size)
     end
+
+    _frame_windows[win_id] = { id = win_id, title = title, open = true, minimized = false, maximized = maximized, z_index = z_index }
+    _frame_window_order[#_frame_window_order + 1] = _frame_windows[win_id]
 
     return {
         open = open,
@@ -349,7 +413,7 @@ function M.popup_z()
 end
 
 function M.window_state(win_id)
-    return state.scope("oswin_" .. tostring(win_id))
+    return win_scope(win_id)
 end
 
 function M.set_open(win_id, open)
@@ -363,6 +427,18 @@ end
 function M.set_minimized(win_id, minimized)
     local s = M.window_state(win_id)
     s.set_persistent("minimized", minimized == true)
+end
+
+function M.close(win_id)
+    local s = M.window_state(win_id)
+    s.set_persistent("open", false)
+end
+
+function M.toggle_minimized(win_id)
+    local s = M.window_state(win_id)
+    local cur = s.persistent("minimized", false)
+    s.set_persistent("minimized", not cur)
+    return not cur
 end
 
 return M

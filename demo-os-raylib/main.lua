@@ -46,6 +46,7 @@ local function desktop_ui()
             id = llay.ID("workspace"),
             layout = { sizing = { width = "GROW", height = "GROW" } },
         }, function()
+            os.wm.begin_frame(workspace)
             for _, app in ipairs(apps) do
                 os.wm.window(app.title, {
                     id = app.id,
@@ -69,9 +70,16 @@ local function desktop_ui()
             widgets.separator({ spacing = 10 })
 
             for _, app in ipairs(apps) do
+                local ws = os.wm.window_state(app.id)
+                local is_open = ws.persistent("open", true)
+                local is_min = ws.persistent("minimized", false)
+
                 if widgets.button(app.title, { id = "tb_app_" .. app.id }) then
                     os.wm.set_open(app.id, true)
                     os.wm.set_minimized(app.id, false)
+                    os.wm.bring_to_front(app.id)
+                elseif is_open and not is_min and widgets.button("–", { id = "tb_min_" .. app.id }) then
+                    os.wm.set_minimized(app.id, true)
                 end
             end
 
