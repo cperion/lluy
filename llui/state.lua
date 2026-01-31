@@ -32,6 +32,24 @@ function M.set_persistent(id, value)
     _persistent[key] = value
 end
 
+function M.delete(id)
+    local key = to_key(id)
+    _persistent[key] = nil
+end
+
+function M.delete_scope(prefix)
+    local prefix_key = to_key(prefix)
+    local to_delete = {}
+    for k, v in pairs(_persistent) do
+        if string.sub(k, 1, #prefix_key) == prefix_key then
+            to_delete[#to_delete + 1] = k
+        end
+    end
+    for _, k in ipairs(to_delete) do
+        _persistent[k] = nil
+    end
+end
+
 -- Frame-local state (for widget coordination within a frame)
 function M.local_key(key, default)
     local val = _frame_local[key]

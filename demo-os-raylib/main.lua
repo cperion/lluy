@@ -28,10 +28,13 @@ end
 
 llui.init(1600, 900, 1024 * 1024 * 32, "../demo-raylib/fonts/Inter-Variable.ttf")
 
+-- Initialize the new window manager
+os.window_manager.init()
+
 local apps = { explorer, terminal, settings, node_editor }
 
 local function ensure_open(app_id)
-    os.wm.set_open(app_id, true)
+    os.window_manager.set_open(app_id, true)
 end
 
 local function desktop_ui()
@@ -40,16 +43,15 @@ local function desktop_ui()
     local taskbar_h = 40
     local workspace = { x = 0, y = 0, width = screen_w, height = screen_h - taskbar_h }
 
-    os.wm.desktop({}, function()
+    os.window_manager.desktop({}, function()
         -- Workspace (floating roots live "on top" of this container)
         layout.element({
             id = llay.ID("workspace"),
             layout = { sizing = { width = "GROW", height = "GROW" } },
         }, function()
-            os.wm.begin_frame(workspace)
+            os.window_manager.begin_frame(workspace)
             for _, app in ipairs(apps) do
-                os.wm.window(app.title, {
-                    id = app.id,
+                os.window_manager.window(app.id, app.title, {
                     floating = true,
                     default_pos = app.default_pos,
                     size = app.size,
@@ -60,9 +62,10 @@ local function desktop_ui()
                     resizable = true,
                 }, app.render)
             end
+            os.window_manager.end_frame()
         end)
 
-        os.wm.taskbar({ height = taskbar_h }, function()
+        os.window_manager.taskbar({ height = taskbar_h }, function()
             if widgets.button("Start", { id = "tb_start" }) then
                 ensure_open("settings")
             end
@@ -70,16 +73,16 @@ local function desktop_ui()
             widgets.separator({ spacing = 10 })
 
             for _, app in ipairs(apps) do
-                local ws = os.wm.window_state(app.id)
-                local is_open = ws.persistent("open", true)
-                local is_min = ws.persistent("minimized", false)
+                local win = os.window_manager.window_state(app.id)
+                local is_open = win and win.open or false
+                local is_min = win and win.minimized or false
 
                 if widgets.button(app.title, { id = "tb_app_" .. app.id }) then
-                    os.wm.set_open(app.id, true)
-                    os.wm.set_minimized(app.id, false)
-                    os.wm.bring_to_front(app.id)
+                    os.window_manager.set_open(app.id, true)
+                    os.window_manager.set_minimized(app.id, false)
+                    os.window_manager.bring_to_front(app.id)
                 elseif is_open and not is_min and widgets.button("–", { id = "tb_min_" .. app.id }) then
-                    os.wm.set_minimized(app.id, true)
+                    os.window_manager.set_minimized(app.id, true)
                 end
             end
 
