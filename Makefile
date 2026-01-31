@@ -12,7 +12,7 @@ DEMO_LOVE2D_DIR = $(LLAY_DIR)/demo-love2d
 # Main Targets
 # =============================================================================
 
-.PHONY: all help deps llay llay-test llay-demo-raylib llay-demo-love2d llui-demo-raylib llui-demo-love2d screenshots clean
+.PHONY: all help deps llay llay-test llay-demo-raylib llay-demo-love2d llui-demo-raylib llui-demo-love2d llui-demo-os-raylib screenshots clean
 
 all: deps llay-test
 
@@ -29,6 +29,7 @@ help:
 	@echo "  llay-demo-love2d   - Run Llay Love2D demo (deps/llay)"
 	@echo "  llui-demo-raylib   - Run Llui Raylib demo"
 	@echo "  llui-demo-love2d   - Run Llui Love2D demo"
+	@echo "  llui-demo-os-raylib - Run Llui OS Raylib playground demo"
 	@echo "  screenshots        - Generate widget state screenshots"
 	@echo "  screenshots-demo   - Run screenshot demo"
 	@echo "  clean              - Clean all build artifacts"
@@ -38,6 +39,7 @@ help:
 	@echo "  make                     # Build everything and run tests"
 	@echo "  make llui-demo-raylib    # Run the Llui Raylib gallery demo"
 	@echo "  make llui-demo-love2d    # Run the Llui Love2D gallery demo"
+	@echo "  make llui-demo-os-raylib # Run the Llui OS playground demo"
 	@echo "  make screenshots         # Generate all widget screenshots"
 	@echo ""
 
@@ -100,6 +102,7 @@ llay-demo-love2d:
 
 DEMO_RAYLIB_DIR_LLUI = demo-raylib
 DEMO_LOVE2D_DIR_LLUI = demo-love2d
+DEMO_OS_RAYLIB_DIR_LLUI = demo-os-raylib
 
 llui-demo-raylib: $(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s
 	@echo "Running Llui Raylib demo..."
@@ -113,6 +116,10 @@ llui-demo-love2d:
 		echo "Error: Love2D not found. Install with: sudo apt install love"; \
 		exit 1; \
 	fi
+
+llui-demo-os-raylib: $(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s
+	@echo "Running Llui OS Raylib demo..."
+	@cd $(DEMO_OS_RAYLIB_DIR_LLUI) && ../$(DEMO_RAYLIB_DIR)/raylib-lua/raylua_s main.lua
 
 # =============================================================================
 # Cleanup

@@ -14,6 +14,7 @@ local _pointer = { x=0, y=0, dx=0, dy=0, down=false, pressed=false, released=fal
 local _wheel = { x=0, y=0 }
 local _keys_pressed = {}
 local _keys_down = {}
+local _chars_pressed = {}
 
 -- Hit testing state
 local _hovered_set = {}
@@ -26,6 +27,10 @@ M.Key = {
     TAB = 258, ENTER = 257, ESCAPE = 256, BACKSPACE = 259,
     DELETE = 261, LEFT = 263, RIGHT = 262, UP = 265, DOWN = 264,
     HOME = 268, END = 269, PAGE_UP = 266, PAGE_DOWN = 267, SPACE = 32,
+    LEFT_SHIFT = 340, RIGHT_SHIFT = 344,
+    LEFT_CONTROL = 341, RIGHT_CONTROL = 345,
+    LEFT_ALT = 342, RIGHT_ALT = 346,
+    F = 70,
 }
 
 -- Begin frame - reset counters and process input
@@ -45,6 +50,7 @@ function M.begin_frame(input_state)
     _wheel = input_state.wheel or {x=0, y=0}
     _keys_pressed = input_state.keys_pressed or {}
     _keys_down = input_state.keys_down or {}
+    _chars_pressed = input_state.chars_pressed or {}
 
     -- Hit testing - llay returns numeric IDs directly
     local path = llay.get_hit_path()
@@ -195,6 +201,10 @@ end
 
 function M.key_down(keycode)
     return _keys_down[keycode] == true
+end
+
+function M.chars()
+    return _chars_pressed
 end
 
 function M.focus(id_handle)
